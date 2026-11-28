@@ -21,13 +21,17 @@ class WebTests(unittest.TestCase):
             try:
                 page.goto(ORIGIN)
                 expect(page.get_by_test_id("pairdown-ready")).to_be_visible()
+                expect(page.get_by_test_id("sync-status")).to_be_visible()
                 editor = page.get_by_test_id("editor")
                 expect(editor).to_be_visible()
                 placeholder = editor.get_by_role("button", name="Start writing here…")
                 saved = page.get_by_text("Saved", exact=True)
 
+                first_title = "First document"
                 placeholder.click()
-                page.keyboard.insert_text("First document")
+                page.keyboard.type("# ")
+                page.keyboard.insert_text(first_title)
+                expect(editor).to_contain_text(first_title)
                 expect(saved).to_be_visible()
 
                 sidebar = page.get_by_test_id("sidebar")
@@ -37,15 +41,22 @@ class WebTests(unittest.TestCase):
                 sidebar.get_by_test_id("doc-new").click()
                 expect(placeholder).to_be_visible()
 
-                content = "Pairdown browser persistence test"
+                second_title = "Second document"
                 placeholder.click()
-                page.keyboard.insert_text(content)
-                expect(editor).to_contain_text(content)
+                page.keyboard.type("# ")
+                page.keyboard.insert_text(second_title)
+                expect(editor).to_contain_text(second_title)
                 expect(saved).to_be_visible()
 
                 page.reload()
                 expect(page.get_by_test_id("pairdown-ready")).to_be_visible()
-                expect(editor).to_contain_text(content)
+                expect(editor).to_contain_text(second_title)
+                if not sidebar.is_visible():
+                    page.get_by_test_id("toggle-sidebar").click()
+                sidebar.get_by_role("button", name=first_title, exact=True).click()
+                expect(editor).to_contain_text(first_title)
+                sidebar.get_by_role("button", name=second_title, exact=True).click()
+                expect(editor).to_contain_text(second_title)
             except Exception:
                 ARTIFACTS.mkdir(parents=True, exist_ok=True)
                 with suppress(Error):
@@ -66,12 +77,17 @@ class WebTests(unittest.TestCase):
 
             landing = request.get("/lp/")
             self.assertEqual(landing.status, 200)
-            self.assertIn("Keeps Plain .md Files", landing.text())
+            self.assertIn('id="desk-art"', landing.text())
+            self.assertIn(f'rel="canonical" href="{ORIGIN}/lp/"', landing.text())
             self.assertIn("form-action 'none'", landing.headers.get("content-security-policy", ""))
 
             token = request.post("/token")
             self.assertEqual(token.status, 403)
             self.assertEqual(token.json(), {"error": "origin_not_allowed"})
+
+            same_origin = request.post("/token", headers={"Origin": ORIGIN}, data={})
+            self.assertEqual(same_origin.status, 400)
+            self.assertEqual(same_origin.json(), {"error": "bad_request"})
 
 
 if __name__ == "__main__":
