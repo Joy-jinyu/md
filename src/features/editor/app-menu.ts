@@ -1,13 +1,15 @@
 /**
  * macOS 菜单栏的内容（菜单栏本身由 platform 的 `setMenuBar` 放）：照 Typora 的菜单排，菜单项就是命令表里的命令，快捷键取现在生效的键（设置里改过的也算）。
  * 菜单选中时用编辑页登记的执行函数跑：命令要用那一页的上下文（源码切换、专注开关）。和按键走同一个去重（keys.ts 的 `once`），同一下按键菜单和 keymap 都报上来也只算一次。
+ * 独立窗口在前台时菜单跟着它：它登记的命令在它里面跑，应用级的命令照常可用，其余置灰（window-menu.ts 的 `registerWindowMenu`）。
  */
-import { cleanup, effect } from "nsh";
+import { cleanup, computed, effect } from "nsh";
 import { t } from "../../i18n";
-import { type AppMenu, type MenuEntry, setMenuBar, type SystemMenuRole } from "../../platform";
+import { type AppMenu, type MenuEntry, setMenuBar, showWindow, type SystemMenuRole } from "../../platform";
 import { ALERT_KINDS, type AppCommand, type CommandContext, commandById, menuEnabled } from "./commands";
 import { keyOf } from "./keybindings";
 import { toKeymapName } from "./keys";
+import { focusedWindowMenu, type WindowMenu } from "./window-menu";
 
 type Layout = { kind: "command"; id: string } | { kind: "separator" } | { kind: "role"; role: SystemMenuRole } | { kind: "submenu"; label: () => string; items: Layout[] };
 
@@ -122,31 +124,63 @@ const MENUS: { label: () => string; items: Layout[] }[] = [
 
 let runner: ((c: AppCommand) => void) | null = null;
 
+/** 不属于某篇文档的命令：独立窗口在前台时也能用，交给主窗口跑。这些要在主窗口里弹东西，跑之前把主窗口拿到前面。 */
+const MAIN_WINDOW_COMMANDS = new Set(["view.settings", "file.new", "file.open", "file.quickOpen", "help.shortcuts"]);
+/** 同上，但不用看主窗口（换主题、开网页），主窗口不动。 */
+const ANY_WINDOW_COMMANDS = new Set(["theme.system", "theme.light", "theme.dark", "help.markdown", "help.website", "help.changelog", "help.feedback"]);
+
+/** 独立窗口在前台时也能用、交给主窗口跑的命令（keys.ts 的快捷键也按这个分）。 */
+export const runsFromAnyWindow = (id: string) => MAIN_WINDOW_COMMANDS.has(id) || ANY_WINDOW_COMMANDS.has(id);
+
+/** 菜单这一项按谁的上下文显示、选中后怎么跑。 */
+interface Target {
+  ctx: (c: AppCommand) => CommandContext | null;
+  select: (c: AppCommand) => void;
+}
+
+const runInMain = (c: AppCommand) => {
+  showWindow();
+  runner?.(c);
+};
+
+function targetFor(mainCtx: CommandContext, local: WindowMenu | undefined): Target {
+  if (!local) return { ctx: () => mainCtx, select: runInMain };
+  return {
+    ctx: (c) => (local.handles(c.id) ? local.ctx : runsFromAnyWindow(c.id) ? mainCtx : null),
+    select: (c) => {
+      if (local.handles(c.id)) local.run(c);
+      else if (ANY_WINDOW_COMMANDS.has(c.id)) runner?.(c);
+      else if (MAIN_WINDOW_COMMANDS.has(c.id)) runInMain(c);
+    },
+  };
+}
+
 /** 文件、视图、主题、帮助以外的命令都是改正文的：别的输入框（查找框、链接框、设置里录键）有焦点时，它们的快捷键留给那个输入框。 */
 const EDITING = /^(?!(view|file|theme|help)\.)/;
 
 /** 菜单的快捷键写法：`-`、`=` 换成 nsh 文档里明写的 `minus`、`plus`（desktop.d.ts 的 MenuItem.shortcut）。 */
 const menuShortcut = (key: string) => toKeymapName(key).replace(/\+-$/, "+minus").replace(/\+=$/, "+plus");
 
-function entry(item: Layout, ctx: CommandContext): MenuEntry {
+function entry(item: Layout, target: Target): MenuEntry {
   switch (item.kind) {
     case "separator":
     case "role":
       return item;
     case "submenu":
-      return { kind: "submenu", label: item.label(), items: item.items.map((i) => entry(i, ctx)) };
+      return { kind: "submenu", label: item.label(), items: item.items.map((i) => entry(i, target)) };
     case "command": {
       const c = commandById(item.id);
       const key = keyOf(c);
+      const ctx = target.ctx(c);
       return {
         kind: "command",
         command: {
           label: c.label,
           shortcut: key ? menuShortcut(key) : undefined,
-          checked: c.checked?.(ctx),
-          disabled: !menuEnabled(c, ctx),
+          checked: ctx ? c.checked?.(ctx) : undefined,
+          disabled: !ctx || !menuEnabled(c, ctx),
           when: EDITING.test(c.id) ? "auto" : "always",
-          onSelect: () => runner?.(c),
+          onSelect: () => target.select(c),
         },
       };
     }
@@ -164,5 +198,10 @@ export function installAppMenu(run: (c: AppCommand) => void, ctx: CommandContext
   cleanup(() => {
     if (runner === run) runner = null;
   });
-  effect(() => setMenuBar(MENUS.map((m): AppMenu => ({ label: m.label(), items: m.items.map((i) => entry(i, ctx)) }))));
+  // 只在换到另一个窗口的菜单时重放：主窗口自己失焦又获焦（切走再切回应用）不重放，免得把正打开的菜单关掉
+  const local = computed(() => focusedWindowMenu());
+  effect(() => {
+    const target = targetFor(ctx, local());
+    setMenuBar(MENUS.map((m): AppMenu => ({ label: m.label(), items: m.items.map((i) => entry(i, target)) })));
+  });
 }

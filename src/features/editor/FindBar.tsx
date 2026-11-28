@@ -1,6 +1,7 @@
 /** 查找条：顶栏下面一行查找、一行替换。它只管输入和选项，真正去找的是传进来的引擎（所见即所得一个，源码一个）。 */
 import { effect, keymap, signal, Text, untracked, View } from "nsh";
 import { Input } from "nsh/base";
+import { currentWindow, focusedWindow, isAvailable } from "nsh/desktop";
 import { t } from "../../i18n";
 import { Button } from "../../ui/button";
 import { currentDocId } from "../../store/library";
@@ -93,13 +94,21 @@ export function FindBar(props: { ui: Ui; state: FindState; engine: () => FindEng
     ui.findMode.set(null);
     props.onClose();
   };
+  // Esc 的绑定不分窗口、最新的那个生效：两个窗口都开着查找条时，只让前台窗口的那个占着 Esc。没有前台窗口（网页、无头测试）时照常绑
+  const win = isAvailable ? currentWindow() : null;
+  const ownWindowKey = () => {
+    const focused = win && focusedWindow();
+    return !focused || focused.id === win?.id;
+  };
   const result = () => props.engine().result();
   const none = () => result().count === 0;
   const flip = (s: { (): boolean; set(v: boolean): void }) => () => s.set(!s());
   return (
     <If when={ui.findMode() !== null}>
       <View testID="find-bar" accessibilityLabel={t("查找", "Find")} class="gap-1 border-b border-border bg-card px-5 py-2">
-        <EscapeCloses onEscape={close} />
+        <If when={ownWindowKey()}>
+          <EscapeCloses onEscape={close} />
+        </If>
         <View class="flex-row flex-wrap items-center gap-1">
           <Input
             testID="find-query"

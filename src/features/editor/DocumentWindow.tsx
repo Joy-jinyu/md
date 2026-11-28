@@ -15,9 +15,19 @@ import { scopedKey, STASH_PREFIX } from "../../store/kv";
 import { currentDocId, noteMeta, noteTitle } from "../../store/library";
 import { Button } from "../../ui/button";
 import { Notice } from "../../ui/notice";
+import { type CommandContext, runCommand } from "./commands";
+import { createFindState, FindBar } from "./FindBar";
+import { once } from "./key-once";
 import { createSourceFind, SourcePane } from "./SourcePane";
+import { createUi } from "./ui-state";
+import { registerWindowMenu } from "./window-menu";
 
 const SAVE_DELAY = 800;
+
+/** 菜单栏上这个窗口自己接的命令：查找一组，和「将副本存到下载文件夹」。其余文档命令只认主窗口的编辑页，这个窗口在前台时置灰。 */
+const OWN_COMMANDS = new Set(["view.find", "view.replace", "view.findNext", "view.findPrevious", "file.saveAs"]);
+
+const nothing = () => undefined;
 
 const windows = new Set<{ flush: () => Promise<boolean>; durable: () => boolean }>();
 
@@ -53,6 +63,8 @@ export async function openDocumentWindow(id: string): Promise<void> {
 function DocumentWindow(props: { id: string; original: ReadResult }) {
   const window = currentWindow();
   const find = createSourceFind();
+  const ui = createUi();
+  const findState = createFindState();
   const fileName = props.id.slice(dirOf(props.id).length);
   const endings = splitEndings(props.original.text);
   const backend = backendTag();
@@ -190,8 +202,18 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
     }
   };
 
+  const ctx: CommandContext = { ui, session: null, askLink: nothing, askAtom: nothing, toggleSource: null, find: () => find.engine };
+  registerWindowMenu(window, {
+    ctx,
+    handles: (id) => OWN_COMMANDS.has(id),
+    // 菜单和 keymap 可能同一下都报上来，和编辑页一样去重
+    run: once((c) => (c.id === "file.saveAs" ? void saveCopy() : runCommand(c, ctx))),
+  });
+  const refocus = () => find.ref()?.focus();
+
   return (
     <View class="flex-1 bg-background">
+      <FindBar ui={ui} state={findState} engine={() => find.engine} onClose={refocus} />
       <SourcePane text={endings.text} find={find} onChange={changed} />
       <If when={copyNeeded()}>
         <Notice testID="document-window-save-problem" message={phrase(status())} tone={savedCopy() === latest ? "info" : "warn"} />
