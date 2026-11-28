@@ -86,7 +86,7 @@ export async function setup(t: TestContext, more: Partial<GatewayOptions> = {}) 
     if (!r.ok) throw new Error(`hello 失败：${r.error.code}`);
     return c;
   };
-  return { dir, outside, logs, port: gw.port, connect };
+  return { dir, outside, logs, library, gateway: gw, port: gw.port, connect };
 }
 
 /** 断言回包失败并返回错误码。 */

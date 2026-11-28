@@ -1,12 +1,10 @@
-/** 装成后台服务的网关自己更新：有页面连上来时看一眼站点上的版本号，不一样就在后台下载，等没有页面连着了再退出，由 launchd 拉起新版。 */
+/** 有页面握手时检查后台网关的运行版本；装好新版后由 launchd 换进程。 */
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isOrigin } from "./auth.mts";
 import { describeError } from "./errors.mts";
 
-/** 两次检查至少隔这么久：开一个页面会连好几次，不用每次都问。 */
-const CHECK_EVERY_MS = 10 * 60 * 1000;
 const VERSION = /^[0-9a-f]{7,64}$/;
 
 const text = (path: string) => readFile(path, "utf8").then((s) => s.trim(), () => "");
@@ -28,35 +26,47 @@ export async function readInstall(root: string): Promise<{ site?: string; repo?:
   return { site, repo, autoUpdate: config.autoUpdate !== false };
 }
 
-/** 返回「现在连着几个页面」的回调，交给 startGateway 的 onClients。`root` 是安装目录（~/.pairdown）。 */
-export function autoUpdater(root: string, log: (s: string) => void): (clients: number) => void {
-  let clients = 0;
-  let checkedAt = 0;
-  let ready = false;
-  const restartIfIdle = () => {
-    if (!ready || clients > 0) return;
-    log("新版已下载，重启换上");
-    process.exit(0);
-  };
+export async function installedGatewayVersion(root: string): Promise<string | undefined> {
+  const version = await text(join(root, "version"));
+  return VERSION.test(version) ? version : undefined;
+}
+
+type UpdateOptions = {
+  runningVersion?: string;
+  log: (message: string) => void;
+  restart: () => Promise<void>;
+  fetchLatest?: typeof fetch;
+  install?: (site: string, repo: string) => Promise<void>;
+};
+
+/** 握手触发检查，同时打开多个页面共用一次下载。运行版本在启动时记下，下载不改变它。 */
+export function autoUpdater(root: string, { runningVersion, log, restart, fetchLatest = fetch, install }: UpdateOptions): () => void {
+  let checking = false;
+  const download = install ?? ((site, repo) => new Promise<void>((done, fail) => {
+    execFile("sh", [join(root, "gateway", "install.sh"), "fetch"], {
+      env: { ...process.env, PAIRDOWN_HOME: root, PAIRDOWN_SITE: site, PAIRDOWN_REPO: repo },
+    }, (error) => error ? fail(error) : done());
+  }));
+
   const check = async () => {
     const { site, repo, autoUpdate } = await readInstall(root);
     if (!autoUpdate) return;
     if (!site || !repo) return log("没法自动更新：配置里没有站点或源码仓库（pairdown config site <地址>、pairdown config repo <用户/仓库>）");
-    const res = await fetch(`${site}/gateway.version`, { signal: AbortSignal.timeout(5000) });
-    const latest = res.ok ? (await res.text()).trim() : "";
-    if (!VERSION.test(latest) || latest === (await text(join(root, "version")))) return;
-    log(`有新版 ${latest.slice(0, 7)}，后台下载`);
-    await new Promise<void>((done, fail) =>
-      execFile("sh", [join(root, "gateway", "install.sh"), "fetch"], { env: { ...process.env, PAIRDOWN_HOME: root, PAIRDOWN_SITE: site, PAIRDOWN_REPO: repo } }, (e) => (e ? fail(e) : done())),
-    );
-    ready = true;
-    restartIfIdle();
+    const response = await fetchLatest(`${site}/gateway.version`, { signal: AbortSignal.timeout(5000), cache: "no-store" });
+    const latest = response.ok ? (await response.text()).trim() : "";
+    if (!VERSION.test(latest) || latest === runningVersion) return;
+    if (await installedGatewayVersion(root) !== latest) {
+      log(`有新版 ${latest.slice(0, 7)}，后台下载`);
+      await download(site, repo);
+    }
+    if (await installedGatewayVersion(root) !== latest) throw new Error("下载完成，但安装版本与站点版本不一致");
+    log("新版已安装，完成当前请求后重启");
+    await restart();
   };
-  return (count) => {
-    clients = count;
-    restartIfIdle();
-    if (count === 0 || ready || Date.now() - checkedAt < CHECK_EVERY_MS) return;
-    checkedAt = Date.now();
-    check().catch((e) => log(`检查更新没成功：${describeError(e)}`));
+
+  return () => {
+    if (checking) return;
+    checking = true;
+    void check().catch((error) => log(`检查更新没成功：${describeError(error)}`)).finally(() => { checking = false; });
   };
 }

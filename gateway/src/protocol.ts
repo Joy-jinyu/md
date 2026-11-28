@@ -58,6 +58,8 @@ export const CLOSE_ORIGIN = 4003;
 export const CLOSE_BUSY = 4004;
 /** WebSocket 关闭码（标准码，ws 库发）：单条消息超过 MAX_MESSAGE_BYTES。非法帧是标准码 1002。 */
 export const CLOSE_MESSAGE_TOO_BIG = 1009;
+/** 网关切换到已安装的新版，页面应重连。 */
+export const CLOSE_RESTARTING = 1012;
 
 /** 错误码：发布后含义不变，页面按它分支，message 只给人看。 */
 export type ErrorCode =
@@ -71,6 +73,7 @@ export type ErrorCode =
   | "too-large" // 图片超过 MAX_ASSET_BYTES，文档超过 MAX_DOC_BYTES
   | "not-utf8" // read / write：磁盘上的文档不是合法 UTF-8（如 GBK），不读也不写，免得写回时弄坏
   | "busy" // transfer：同时进行的下载到上限了，稍后再试
+  | "restarting" // 本次请求尚未执行，网关切换新版后可重发
   | "bad-type" // 不是认得的图片
   | "bad-url" // transfer：不是 http / https，或地址写错
   | "forbidden-address" // transfer：解析到回环 / 内网等地址（含重定向之后）
@@ -124,7 +127,7 @@ export type ImageHostInput = (ImageHostSettings & { headers?: Record<string, str
  * 图片的 doc + src：src 是写在正文里的地址，相对 doc 所在目录；不给 doc 时相对文库根目录。
  */
 export type RequestMap = {
-  hello: { params: { version: number }; result: { version: number; library: string; libraryActions?: { folders: true; reveal: boolean; trashFolder?: boolean } } };
+  hello: { params: { version: number }; result: { version: number; library: string; buildVersion?: string; libraryActions?: { folders: true; reveal: boolean; trashFolder?: boolean } } };
   list: { params: {}; result: { docs: DocMeta[] } };
   listFolders: { params: {}; result: { folders: string[] } };
   createFolder: { params: { path: string }; result: {} };

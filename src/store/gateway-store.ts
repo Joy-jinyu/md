@@ -9,6 +9,7 @@ import {
   CLOSE_BUSY,
   CLOSE_MESSAGE_TOO_BIG,
   CLOSE_ORIGIN,
+  CLOSE_RESTARTING,
   CLOSE_VERSION,
   DEFAULT_PORT,
   type DocMeta as GatewayMeta,
@@ -59,6 +60,9 @@ export class GatewayRefused extends Error {
 const RETRY_DELAYS = [1000, 2000, 4000, 8000, 15000];
 /** 网关嫌连接太多 / 消息太大时关掉连接：隔久一点再连，免得立刻又被关。 */
 const BUSY_DELAY = 15000;
+const UPDATE_START_RETRY_MS = 500;
+const UPDATE_START_WAIT_MS = 5000;
+const UPDATE_RECONNECT_WAIT_MS = 30000;
 /** 一个请求最多等多久（毫秒）就当断线：网关在本机，5 MB 的文档读写也在 1 秒内回（体感值，留足余量）。 */
 const REQUEST_MS = 10000;
 /** 转存最多等多久（毫秒）：网关下载一张图限时 15 秒（gateway/README.md「安全模型」），再留出存盘和回话的余量。 */
@@ -79,6 +83,8 @@ class GatewayFailure extends Error {
     super(message);
   }
 }
+
+class GatewayRestarting extends Error {}
 
 const disconnectedMessage = () => t("和本机网关断开了，正在重连", "Lost the connection to the local gateway. Reconnecting…");
 const badReplyMessage = () => t("本机网关的回复看不懂（网关版本不对，或者端口上不是 Pairdown 网关）", "Could not understand the gateway’s reply. Check that Pairdown’s gateway is running and up to date.");
@@ -118,7 +124,8 @@ const isHostView = (h: unknown) =>
 type LibraryActions = NonNullable<Result<"hello">["libraryActions"]>;
 
 const RESULT_SHAPE: Partial<Record<Op, (r: Obj) => boolean>> = {
-  hello: (r) => r.version === PROTOCOL_VERSION && typeof r.library === "string" && r.library !== "" && (r.libraryActions === undefined ||
+  hello: (r) => r.version === PROTOCOL_VERSION && typeof r.library === "string" && r.library !== "" &&
+    (r.buildVersion === undefined || (typeof r.buildVersion === "string" && /^[0-9a-f]{7,64}$/.test(r.buildVersion))) && (r.libraryActions === undefined ||
     (isObj(r.libraryActions) && r.libraryActions.folders === true && typeof r.libraryActions.reveal === "boolean" &&
       (r.libraryActions.trashFolder === undefined || typeof r.libraryActions.trashFolder === "boolean"))),
   list: (r) => Array.isArray(r.docs) && r.docs.every((d) => isObj(d) && typeof d.path === "string" && typeof d.size === "number" && typeof d.mtimeMs === "number" && (d.head === undefined || typeof d.head === "string")),
@@ -188,12 +195,14 @@ function closeReason(code: number): (() => string) | null {
 function dropReason(code: number): string | undefined {
   if (code === CLOSE_BUSY) return t("网关的连接数满了（可能开着很多 Pairdown 页面），过一会儿再连", "The gateway has too many connections. Close other Pairdown tabs or try again shortly.");
   if (code === CLOSE_MESSAGE_TOO_BIG) return t("刚才发给网关的内容太大（多半是图片），网关断开了连接", "A request exceeded the gateway’s size limit, so the connection closed.");
+  if (code === CLOSE_RESTARTING) return t("本机网关正在切换到新版", "The local gateway is restarting after an update.");
   if (code === CLOSE_NO_REPLY) return t("网关好一会儿没有回应", "The gateway stopped responding.");
   return undefined;
 }
 
 /** 握手中途失败的原因：网关明确拒绝的不再连。 */
 function handshakeError(code: number): Error {
+  if (code === CLOSE_RESTARTING) return new GatewayRestarting(dropReason(code));
   const reason = closeReason(code);
   return reason ? new GatewayRefused(reason) : new Error(t(`握手时连接断了（${code}）`, `The connection closed during setup (${code})`));
 }
@@ -347,6 +356,8 @@ function explain(e: GatewayFailure, path: string, action: Action): Error {
       return new Error(action === "read" ? t(`「${path}」超过 5 MB，打不开`, `“${path}” cannot be opened because it exceeds 5 MB`) : t("超过网关能收的大小（文档 5 MB、图片 10 MB）", "The file exceeds the gateway’s size limit (5 MB for documents, 10 MB for images)"));
     case "bad-path":
       return new Error(t(`「${path}」这个文件名或路径网关不收（含 ..、隐藏文件、扩展名不对等）`, `The gateway does not accept the file name or path “${path}”`));
+    case "restarting":
+      return new Error(disconnectedMessage());
     case "busy":
       return new Error(t("网关正忙，过一会儿再试", "The gateway is busy. Try again shortly."));
     case "bad-type":
@@ -427,10 +438,29 @@ class Keeper {
     private readonly requestMs: number,
   ) {}
 
+  private async openDuringStartup(): Promise<Session> {
+    const open = (handshakeMs: number) => openSession(this.connect, this.hooks, { handshakeMs, requestMs: this.requestMs });
+    try {
+      return await open(this.timeoutMs);
+    } catch (error) {
+      if (!(error instanceof GatewayRestarting)) throw error;
+    }
+    const deadline = Date.now() + UPDATE_START_WAIT_MS;
+    while (Date.now() + UPDATE_START_RETRY_MS < deadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, UPDATE_START_RETRY_MS));
+      try {
+        return await open(Math.min(this.timeoutMs, Math.max(1, deadline - Date.now())));
+      } catch (error) {
+        if (error instanceof GatewayRefused) throw error;
+      }
+    }
+    throw new GatewayRestarting(dropReason(CLOSE_RESTARTING));
+  }
+
   /** 第一次连：连上是 true；连不上是 false，并且不在后台接着连。网关明确拒绝时抛 `GatewayRefused`。 */
   async start(): Promise<boolean> {
     try {
-      this.session = await openSession(this.connect, this.hooks, { handshakeMs: this.timeoutMs, requestMs: this.requestMs });
+      this.session = await this.openDuringStartup();
     } catch (e) {
       this.disposed = true;
       if (e instanceof GatewayRefused) throw e;
@@ -442,18 +472,36 @@ class Keeper {
     return true;
   }
 
-  readonly call: Call = (op, params, ms) => (this.session ? this.session.request(op, params, ms) : Promise.reject(new GatewayFailure("disconnected", disconnectedMessage())));
+  readonly call: Call = async (op, params, ms) => {
+    const session = this.session;
+    if (!session) throw new GatewayFailure("disconnected", disconnectedMessage());
+    try {
+      return await session.request(op, params, ms);
+    } catch (error) {
+      // 关连接前明确拒收的请求还没执行，连上新版后可以重发。
+      if (failure(error)?.code !== "restarting") throw error;
+      if (!(await this.waitForSession(UPDATE_RECONNECT_WAIT_MS, session)) || !this.session) {
+        throw new GatewayFailure("disconnected", disconnectedMessage());
+      }
+      return this.session.request(op, params, ms);
+    }
+  };
 
   /** 等到连着（最多 `ms` 毫秒）；等不到或者不再重连是 false。 */
-  readonly whenConnected: WhenConnected = (ms) => {
-    if (this.session) return Promise.resolve(true);
+  readonly whenConnected: WhenConnected = (ms) => this.waitForSession(ms);
+
+  private waitForSession(ms: number, after?: Session): Promise<boolean> {
+    if (this.session && this.session !== after) return Promise.resolve(true);
     if (this.disposed) return Promise.resolve(false);
     return new Promise((resolve) => {
-      const done = () => resolve(true);
-      this.reconnected.add(done);
-      setTimeout(() => {
+      const done = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      const timer = setTimeout(() => {
         if (this.reconnected.delete(done)) resolve(false);
       }, ms);
+      this.reconnected.add(done);
     });
   };
 
@@ -522,7 +570,8 @@ class Keeper {
 }
 
 /**
- * 试着连网关：`timeoutMs` 内连上并 hello 成功就返回后端；连不上（网关没起、浏览器不让连本机、端口上的程序不说话）返回 null，不报错，也不在后台接着连。
+ * 试着连网关：`timeoutMs` 内连上并 hello 成功就返回后端；网关明确说在更新时再多等一会儿。
+ * 连不上（网关没起、浏览器不让连本机、端口上的程序不说话）返回 null，不在后台接着连。
  * 网关明确拒绝（来源、版本）或者端口上的不是 Pairdown 网关时抛 `GatewayRefused`，带给人看的原因。`connect`、`requestMs` 只在测试里换。
  */
 export async function openGateway(timeoutMs: number, connect: Connect = webSocketConnect, requestMs = REQUEST_MS): Promise<GatewayBackend | null> {
