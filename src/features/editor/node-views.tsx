@@ -2,7 +2,7 @@
  * 原子节点的节点视图（只改显示，不改文档）：公式排版、目录、脚注、front matter 折叠、HTML 预览；
  * 改源码走编辑框（AtomPrompt），选中后操作条上点「编辑」。
  */
-import { Image, type JSX, signal, Text, View } from "nsh";
+import { colorScheme, Image, type JSX, signal, Text, View } from "nsh";
 import { type RichNodeViewProps, TextView } from "nsh/base";
 import { phrase, t } from "../../i18n";
 import { Button } from "../../ui/button";
@@ -86,6 +86,18 @@ function Scaled(props: { scale: number; children: JSX.Element }) {
   );
 }
 
+/**
+ * 排好的公式用的是排版那一刻的字色，切换明暗后不跟着变（2026-11-29 web host 实测，深色下几乎看不见）：外观一变就重新排一次。
+ * 外观信号同 Mermaid 图（mermaid.tsx 的 `colorScheme()`）。
+ */
+function MathText(props: { markdown: string }) {
+  return (
+    <Each of={[colorScheme()]}>
+      {() => <TextView markdown={props.markdown} classes={MATH_CLASSES} />}
+    </Each>
+  );
+}
+
 /** 以 `$$` 开头的行：公式块的源码里有它，拼成 `$$…$$` 交给 TextView 时会提前收尾，后面的内容被当成 Markdown 排版。 */
 export const MATH_FENCE_LINE = /^[ \t]*\$\$/m;
 
@@ -100,7 +112,7 @@ function MathBlockView(p: RichNodeViewProps) {
     >
       <If when={tex() !== ""} else={<Text class="text-[14px] text-faint">{t("空公式，选中后点「编辑」写 LaTeX", "Empty formula. Select it and choose Edit to enter LaTeX.")}</Text>}>
         <If when={!MATH_FENCE_LINE.test(tex())} else={<Source text={tex()} />}>
-          <TextView markdown={`$$\n${tex()}\n$$`} classes={MATH_CLASSES} />
+          <MathText markdown={`$$\n${tex()}\n$$`} />
         </If>
       </If>
     </View>
@@ -114,7 +126,7 @@ function MathInlineView(p: RichNodeViewProps) {
     <If when={!tex().includes("$")} else={<SourceInline selected={p.selected} source={tex()} />}>
       <View accessibilityLabel={t(`公式：${tex()}`, `Formula: ${tex()}`)} class="rounded-(--radius-sm) border" classList={{ "border-primary": p.selected, "border-transparent": !p.selected }}>
         <Scaled scale={INLINE_MATH_SCALE}>
-          <TextView markdown={tex() === "" ? "`$$`" : `$${tex()}$`} classes={MATH_CLASSES} />
+          <MathText markdown={tex() === "" ? "`$$`" : `$${tex()}$`} />
         </Scaled>
       </View>
     </If>

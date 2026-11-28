@@ -241,7 +241,8 @@ export function EditorScreen() {
 
 /** 一次操作的结果（回执、「快捷键没能存」）浮在窗口底部正中，不占一行、不推动正文（DESIGN.md「回执」）。 */
 function Receipts(props: { settingsProblem: Signal<Phrase> }) {
-  const card = "w-full max-w-[480px] overflow-hidden rounded-(--radius) border border-border shadow-md";
+  // 提示条的 secondary / warn-tint 底是半透明的：先垫一层不透明的 popover 底，下面的表格、正文不透上来
+  const card = "w-full max-w-[480px] overflow-hidden rounded-(--radius) border border-border bg-popover shadow-md";
   return (
     <View style={{ pointerEvents: "box-none" }} class="absolute inset-x-4 bottom-6 items-center gap-2">
       <If when={props.settingsProblem()}>
@@ -253,7 +254,7 @@ function Receipts(props: { settingsProblem: Signal<Phrase> }) {
       </If>
       <If when={receipt()}>
         {(m) => (
-          <View class={card}>
+          <View testID="receipt-card" class={card}>
             <Notice testID="receipt" message={phrase(m().text)} tone={m().tone} copyable={m().tone === "warn"} onDismiss={m().tone === "warn" ? dismissReceipt : undefined} />
           </View>
         )}

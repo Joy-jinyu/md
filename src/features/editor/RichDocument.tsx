@@ -281,10 +281,10 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     if (ui.paletteOpen()) return undefined;
     if (link.isOpen()) return <LinkPrompt prompt={link} onAnchor={anchor} />;
     const target = atom.target();
-    if (target) return <AtomPrompt prompt={atom} kind={target.kind} />;
+    if (target) return <AtomPrompt prompt={atom} kind={target.kind} session={session} />;
     if (ui.findMode() !== null && !focused()) return undefined;
-    if (slash.isOpen()) return <SlashMenu slash={slash} />;
-    if (emoji.isOpen()) return <EmojiMenu emoji={emoji} />;
+    if (slash.isOpen()) return <SlashMenu slash={slash} session={session} />;
+    if (emoji.isOpen()) return <EmojiMenu emoji={emoji} session={session} />;
     switch (bar.mode()) {
       case "selection":
         return <FormatBar session={session} revision={revision} onLink={link.show} />;

@@ -1,10 +1,12 @@
 /** 公式、Mermaid、front matter、透传块（HTML 块、定义行）的源码编辑框：插入新的，或改已有的。 */
-import { signal, Text, View } from "nsh";
+import { signal, Text, untracked, View } from "nsh";
 import { deleteRange, Input, insertContent, type RichEditorSession, setNodeAttribute } from "nsh/base";
 import { t } from "../../i18n";
 import { Button } from "../../ui/button";
+import { BubbleBox, fitWidth } from "./bubble-box";
 import type { AtomKind } from "./commands";
 import { EscapeCancels } from "./ImageBar";
+import { footnoteLabel } from "./doc-index";
 import { MATH_FENCE_LINE } from "./node-views";
 
 /** `dropWhenEmpty`：改成空的就删掉这一块（空的 front matter、空的透传块写出来只剩分隔符或空行）。 */
@@ -89,38 +91,52 @@ export function createAtomPrompt(session: RichEditorSession) {
 
 export type AtomPromptState = ReturnType<typeof createAtomPrompt>;
 
-export function AtomPrompt(props: { prompt: AtomPromptState; kind: AtomKind }) {
+/** 编辑框的宽度（DESIGN.md「公式 / Mermaid 的编辑框」）；窄窗口里收窄到放得下。 */
+const PROMPT_WIDTH = 360;
+
+/** 编辑框的标题：透传块里的脚注定义写「脚注」，不写技术名。 */
+function promptTitle(kind: AtomKind, source: string): string {
+  if (kind === "rawBlock" && footnoteLabel(source) !== null) return t("脚注", "Footnote");
+  return KINDS[kind].title;
+}
+
+/** 插入新的时左边对齐光标；改已有的块时按块的中点放，块在正文列里，编辑框也就在正文列里。 */
+export function AtomPrompt(props: { prompt: AtomPromptState; kind: AtomKind; session: RichEditorSession }) {
   const p = props.prompt;
   const spec = KINDS[props.kind];
+  // 不跟着输入重算：删掉 `[^x]:` 的过程中标题不来回跳
+  const title = promptTitle(props.kind, untracked(p.draft));
   return (
-    <View testID="atom-prompt" class="w-[360px] gap-2 rounded-(--radius) border border-border bg-popover p-2">
-      <EscapeCancels onEscape={p.close} />
-      <Text class="text-[11px] text-muted-foreground">{spec.title}</Text>
-      <Input
-        ref={(node: { focus(): void }) => node.focus()}
-        value={p.draft()}
-        onChange={({ value }) => p.edited(value)}
-        onSubmit={p.apply}
-        multiline={spec.multiline}
-        submitBehavior={spec.multiline ? "newline" : "submit"}
-        placeholder={spec.placeholder}
-        accessibilityLabel={spec.title}
-        autoCapitalize="none"
-        autoCorrect={false}
-        class="rounded-(--radius-sm) border border-input bg-background px-2 py-1 font-mono text-[13px] leading-5 text-foreground placeholder:text-faint focus:border-primary"
-        classList={{ "h-[160px]": spec.multiline, "h-7": !spec.multiline }}
-      />
-      <If when={p.error()}>
-        {(message) => (
-          <Text testID="atom-error" role="alert" class="select-text text-[12px] leading-[18px] text-destructive">
-            {message()}
-          </Text>
-        )}
-      </If>
-      <View class="flex-row justify-end gap-1">
-        <Button label={t("取消", "Cancel")} onPress={p.close} />
-        <Button label={t("应用", "Apply")} variant="primary" onPress={p.apply} />
+    <BubbleBox width={fitWidth(PROMPT_WIDTH)} caret={p.target()?.pos === null ? props.session : undefined}>
+      <View testID="atom-prompt" style={{ width: fitWidth(PROMPT_WIDTH) }} class="gap-2 rounded-(--radius) border border-border bg-popover p-2">
+        <EscapeCancels onEscape={p.close} />
+        <Text class="text-[11px] text-muted-foreground">{title}</Text>
+        <Input
+          ref={(node: { focus(): void }) => node.focus()}
+          value={p.draft()}
+          onChange={({ value }) => p.edited(value)}
+          onSubmit={p.apply}
+          multiline={spec.multiline}
+          submitBehavior={spec.multiline ? "newline" : "submit"}
+          placeholder={spec.placeholder}
+          accessibilityLabel={title}
+          autoCapitalize="none"
+          autoCorrect={false}
+          class="rounded-(--radius-sm) border border-input bg-background px-2 py-1 font-mono text-[13px] leading-5 text-foreground placeholder:text-faint focus:border-primary"
+          classList={{ "h-[160px]": spec.multiline, "h-7": !spec.multiline }}
+        />
+        <If when={p.error()}>
+          {(message) => (
+            <Text testID="atom-error" role="alert" class="select-text text-[12px] leading-[18px] text-destructive">
+              {message()}
+            </Text>
+          )}
+        </If>
+        <View class="flex-row justify-end gap-1">
+          <Button label={t("取消", "Cancel")} onPress={p.close} />
+          <Button label={t("应用", "Apply")} variant="primary" onPress={p.apply} />
+        </View>
       </View>
-    </View>
+    </BubbleBox>
   );
 }
