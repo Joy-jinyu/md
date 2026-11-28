@@ -18,7 +18,7 @@ export function QuickOpen() {
     if (then) setTimeout(then, 0);
     else returnFocusToEditor();
   };
-  registerTransient(() => {
+  registerTransient(quickOpenOpen, () => {
     const was = quickOpenOpen();
     if (was) {
       quickOpenOpen.set(false);

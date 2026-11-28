@@ -1,5 +1,5 @@
 /** 命令面板（Cmd+Shift+P）：所有现在能用的命令，加上最近的几篇文档、跳到某个标题。 */
-import { Text, untracked, View } from "nsh";
+import { computed, signal, Text, untracked, View } from "nsh";
 import { Command, type CommandItem, Dialog } from "nsh/base";
 import { t } from "../../i18n";
 import { allDocs, currentDocId, displayName } from "../../store/library";
@@ -35,6 +35,47 @@ function items(ctx: CommandContext, headings: HeadingEntry[]): CommandItem[] {
   return [...commands, ...recentDocs(), ...jumps];
 }
 
+/** `q` 在 `label` 里某处（不是开头）出现，且前一个字不是字母或数字。 */
+function startsAWord(label: string, q: string): boolean {
+  for (let i = label.indexOf(q, 1); i > 0; i = label.indexOf(q, i + 1)) {
+    if (!/[\p{L}\p{N}]/u.test(label[i - 1])) return true;
+  }
+  return false;
+}
+
+/** 一条命令和输入的字中得多好：档越小越靠前；都不中是 null。 */
+function matchOf(item: CommandItem, q: string): number | null {
+  const label = item.label.toLowerCase();
+  if (label === q || label.replace(/(…|\.\.\.)$/, "") === q) return 0;
+  if (label.startsWith(q)) return 1;
+  if (startsAWord(label, q)) return 2;
+  if (label.includes(q)) return 3;
+  return (item.keywords ?? []).some((k) => k.toLowerCase().includes(q)) ? 4 : null;
+}
+
+/**
+ * 输入了字时怎么排：标题就是它 → 标题以它开头 → 标题里某个词以它开头 → 标题里有 → 关键词里有，同档按原来的顺序；列哪些和 Command 自带的筛选一样（标题或关键词里有）。
+ * 同组的还挨在一起（Command 只给相邻的同组条目一个组名），组按组里最靠前那条排。
+ */
+function rankItems(list: CommandItem[], query: string): CommandItem[] {
+  const q = query.toLowerCase();
+  if (q === "") return list;
+  const ranked = list
+    .flatMap((item, index) => {
+      const tier = matchOf(item, q);
+      return tier === null ? [] : [{ item, index, tier }];
+    })
+    .sort((a, b) => a.tier - b.tier || a.index - b.index);
+  const groups = new Map<string, CommandItem[]>();
+  for (const { item } of ranked) {
+    const key = item.group ?? "";
+    const group = groups.get(key) ?? [];
+    group.push(item);
+    groups.set(key, group);
+  }
+  return [...groups.values()].flat();
+}
+
 /**
  * `headings` 在面板打开时取一次。关面板的每条路都走 `close`：先关，下一轮再执行选中的命令或者把焦点还回去。
  * 不等 Dialog 的 onClose：测试宿主里它不来（2026-11-24 实测）。
@@ -47,22 +88,27 @@ export function CommandPalette(props: {
   onClose: () => void;
 }) {
   const open = props.ctx.ui.paletteOpen;
+  const query = signal("");
   const close = (then: () => void = props.onClose) => {
     if (!open()) return;
     open.set(false);
+    query.set("");
     setTimeout(then, 0);
   };
-  registerTransient(() => {
+  registerTransient(open, () => {
     const was = open();
-    if (was) open.set(false);
+    if (was) {
+      open.set(false);
+      query.set("");
+    }
     return was;
   });
   let headings: HeadingEntry[] = [];
-  const list = () => {
+  const all = computed(() => {
     if (!open()) return [];
     headings = untracked(props.headings);
     return items(props.ctx, headings);
-  };
+  });
   const select = (id: string) => {
     if (id.startsWith(DOC_PREFIX)) {
       close(() => requestLibrary({ kind: "open", id: id.slice(DOC_PREFIX.length) }));
@@ -88,7 +134,10 @@ export function CommandPalette(props: {
     >
       <View class="overflow-hidden rounded-(--radius) border border-border bg-popover">
         <Command
-          items={list()}
+          items={rankItems(all(), query())}
+          query={query()}
+          onQueryChange={({ query: next }) => query.set(next)}
+          filterable={false}
           autoFocus
           placeholder={t("输入命令或标题…", "Type a command or heading…")}
           accessibilityLabel={t("命令", "Command")}
