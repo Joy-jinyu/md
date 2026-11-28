@@ -1,13 +1,14 @@
 /** 独立窗口有自己的草稿和保存版本，不借用主窗口的编辑会话。 */
 import { log } from "../../log";
 import { cleanup, signal, Storage, Text, View } from "nsh";
+import type { EditorRef } from "nsh/base";
 import { currentWindow, Window } from "nsh/desktop";
 import { dirOf } from "../../doc/file-name";
 import { joinEndings, splitEndings } from "../../doc/line-endings";
 import { messageOf } from "../../doc/message";
 import { type Phrase, phrase, t } from "../../i18n";
 import { saveToDownloads } from "../../platform/macos/save";
-import { backendTag, documentStore } from "../../store/backend";
+import { backendTag, documentStore, noteWindowWrite } from "../../store/backend";
 import { flush as flushMainDocument } from "../../store/document";
 import type { ReadResult } from "../../store/document-store";
 import { noteSaved } from "../../store/history";
@@ -19,7 +20,7 @@ import { createSourceFind, SourcePane } from "./SourcePane";
 
 const SAVE_DELAY = 800;
 
-const windows = new Set<{ flush: () => Promise<boolean>; durable: () => boolean }>();
+const windows = new Set<{ id: string; flush: () => Promise<boolean>; durable: () => boolean; recheck: () => Promise<void> }>();
 
 /** 已确认写盘或另存的草稿才允许应用退出。 */
 export function canStashDocumentWindows(): boolean {
@@ -34,7 +35,11 @@ export async function flushDocumentWindows(): Promise<boolean> {
 export async function openDocumentWindow(id: string): Promise<void> {
   const key = `document:${id}`;
   const window = Window.get(key);
-  if (window) return window.focus();
+  if (window) {
+    // 已经在前台的窗口不会再报 focusChange，这里主动比对一次
+    void [...windows].find((session) => session.id === id)?.recheck();
+    return window.focus();
+  }
   if (id === currentDocId() && !(await flushMainDocument()).ok) {
     throw new Error(t("请先处理这篇文档的保存问题，再在新窗口打开。", "Resolve this document’s save problem before opening it in a new window."));
   }
@@ -54,7 +59,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
   const window = currentWindow();
   const find = createSourceFind();
   const fileName = props.id.slice(dirOf(props.id).length);
-  const endings = splitEndings(props.original.text);
+  let endings = splitEndings(props.original.text);
   const backend = backendTag();
   // 主窗口的应急键独立保留。重启时 recoverUnsaved 会一起恢复这份草稿。
   const stashKey = scopedKey(`${STASH_PREFIX}window.`, backend, props.id);
@@ -67,6 +72,9 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let inFlight: Promise<boolean> | undefined;
   let stashedText: string | null = null;
+  let editor: EditorRef | undefined;
+  /** 刚载入别处的版本：setValue 随后报来的那次改动不要把「已载入」的提示换成「已保存」。 */
+  let reloaded = false;
 
   const stopTimer = () => {
     if (timer !== undefined) clearTimeout(timer);
@@ -94,23 +102,29 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
     }
   };
 
+  const changedElsewhere = async () => {
+    stopTimer();
+    copyNeeded.set(true);
+    status.set(() => t(
+      "文件已被其他窗口或程序修改或移走。这里的改动还在，可以先存成副本。",
+      "This file was changed or moved elsewhere. Your edits are still here. Save them as a copy.",
+    ));
+    await stash();
+  };
+
   const save = async (): Promise<boolean> => {
     while (latest !== stored) {
       const text = latest;
       try {
         const result = await documentStore.write(props.id, text, version);
         if (!result.ok) {
-          copyNeeded.set(true);
-          status.set(() => t(
-            "文件已被其他窗口或程序修改或移走。这里的改动还在，可以先存成副本。",
-            "This file was changed or moved elsewhere. Your edits are still here. Save them as a copy.",
-          ));
-          await stash();
+          await changedElsewhere();
           return false;
         }
         const previous = stored;
         stored = text;
         version = result.meta.version;
+        noteWindowWrite(props.id, version);
         noteMeta(result.meta);
         noteTitle(props.id, text);
         await noteSaved(props.id, previous, text).catch((error: unknown) => log.warn("独立窗口版本历史未能更新", error));
@@ -147,7 +161,33 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
     window.focus();
     return false;
   };
+  /** 回到这个窗口时比对磁盘：别处存过、这里没改就静默载入，这里也改了就和保存冲突一样提示存副本。 */
+  const recheck = async () => {
+    if (inFlight || copyNeeded()) return;
+    const before = version;
+    let now: ReadResult | null;
+    try {
+      now = await documentStore.read(props.id);
+    } catch (error) {
+      log.warn("独立窗口没能比对外面的改动", error);
+      return;
+    }
+    // 读的期间这里又存过一版：读到的已经过时
+    if (inFlight || copyNeeded() || version !== before || now?.version === version) return;
+    if (!now || latest !== stored) return changedElsewhere();
+    stopTimer();
+    endings = splitEndings(now.text);
+    latest = now.text;
+    stored = now.text;
+    version = now.version;
+    reloaded = true;
+    editor?.setValue(endings.text);
+    status.set(() => t("已载入别处保存的最新内容", "Loaded the latest version saved elsewhere"));
+  };
+
   const session = {
+    id: props.id,
+    recheck,
     flush: preserveBeforeQuit,
     durable: () => latest === stored || latest === stashedText || latest === savedCopy(),
   };
@@ -166,12 +206,20 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
   };
   window.on("closePress", () => void onClose());
   window.on("focusChange", ({ focused }) => {
-    if (!focused && latest !== stored) void flush();
+    if (focused) void recheck();
+    else if (latest !== stored) void flush();
   });
 
   const changed = (text: string) => {
     latest = joinEndings(text, endings);
     stopTimer();
+    // 载入别处的版本时 setValue 也会报一次改动，内容和磁盘一样就不用存
+    if (latest === stored && !copyNeeded()) {
+      if (!inFlight && !reloaded) status.set(() => t("已保存", "Saved"));
+      reloaded = false;
+      return;
+    }
+    reloaded = false;
     if (copyNeeded()) {
       timer = setTimeout(() => void stash(), SAVE_DELAY);
       return;
@@ -192,7 +240,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
 
   return (
     <View class="flex-1 bg-background">
-      <SourcePane text={endings.text} find={find} onChange={changed} />
+      <SourcePane text={endings.text} find={find} onChange={changed} onReady={(ref) => (editor = ref)} />
       <If when={copyNeeded()}>
         <Notice testID="document-window-save-problem" message={phrase(status())} tone={savedCopy() === latest ? "info" : "warn"} />
       </If>

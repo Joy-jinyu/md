@@ -5,7 +5,7 @@
 import { log } from "../log";
 import { t } from "../i18n";
 import { signal, Storage } from "nsh";
-import { type DocumentStore, type ImageHostApi, NameTaken, type StoreChange } from "./document-store";
+import { type DocumentStore, type ImageHostApi, NameTaken, type StoreChange, type Version } from "./document-store";
 import { type Connect, type GatewayBackend, type GatewayLink, GatewayRefused, openGateway } from "./gateway-store";
 import { dropHistory, moveHistory, setHistoryScope } from "./history";
 import { assetSrc, IMAGE_TYPES } from "./image-file";
@@ -87,10 +87,22 @@ export const storageKind = () => chosen();
  * 「别处」在现在的存储上指什么，冲突条、回执、保存出错的说明共用（DESIGN.md「冲突条」）：
  * 浏览器本地只可能是另一个标签页；文库文件夹和网关是文件，改它的是别的程序（编辑器、同步盘，也包括开着同一个文库的另一个标签页）。
  */
-export function elsewhereWords(): { changed: string; deleted: string } {
+export function elsewhereWords(inWindow = false): { changed: string; deleted: string } {
+  if (inWindow) return { changed: t("这篇在本应用的另一个窗口里改过", "This document was edited in another Pairdown window"), deleted: elsewhereWords().deleted };
   return chosen().kind === "local"
     ? { changed: t("这篇在另一个标签页里改过", "This document was edited in another tab"), deleted: t("这篇已经在另一个标签页里删除了", "This document was deleted in another tab") }
     : { changed: t("文库里的文件被别的程序改了", "The library file was edited by another app"), deleted: t("文库里的这个文件被别的程序删除或挪走了", "The library file was deleted or moved by another app") };
+}
+
+/** 独立窗口每篇最后写成的版本：主窗口比对到的正是它时，说「另一个窗口」而不是「别的程序」。 */
+const windowWrites = new Map<string, Version>();
+
+export function noteWindowWrite(id: string, version: Version) {
+  windowWrites.set(id, version);
+}
+
+export function wroteInWindow(id: string, version: Version): boolean {
+  return windowWrites.get(id) === version;
 }
 
 /** 现在的存储能不能把外链图片转存到本地（随换后端变）。 */

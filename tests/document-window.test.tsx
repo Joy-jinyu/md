@@ -55,3 +55,44 @@ test("a conflicting write leaves the new window open with its draft and does not
   expect(reopened.texts().some((text) => text.includes("my separate draft"))).toBe(true);
   expect(disk.library()["Beta.md"]).toBe(external);
 });
+
+test("reopening a window after the document was saved elsewhere loads the new text when the window has no edits", async () => {
+  const { app, disk } = await openSecondDocument();
+  const saved = "# Beta\n\nsaved in the main window\n";
+  disk.put("Beta.md", saved);
+  await app.rightClick("id:doc-Beta.md");
+  await app.chooseMenuItem("在新窗口打开");
+  await app.waitUntil(() => app.value("label:Markdown 源码") === saved);
+  expect(app.shows("text:已载入别处保存的最新内容")).toBe(true);
+
+  await app.type("label:Markdown 源码", "then the window");
+  await app.window(WINDOW).pressClose();
+  await app.waitUntil(() => !app.windowIds().includes(WINDOW));
+  expect(disk.library()["Beta.md"]).toContain("saved in the main window");
+  expect(disk.library()["Beta.md"]).toContain("then the window");
+});
+
+test("reopening a window whose file was removed elsewhere warns and keeps the text", async () => {
+  const { app, disk } = await openSecondDocument();
+  const path = [...disk.files.keys()].find((key) => key.endsWith("/Beta.md"));
+  if (path) disk.files.delete(path);
+  await app.rightClick("id:doc-Beta.md");
+  await app.chooseMenuItem("在新窗口打开");
+  await app.waitFor("id:document-window-save-problem");
+  expect(app.windowIds()).toContain(WINDOW);
+  expect(app.value("label:Markdown 源码")).toContain("other document");
+});
+
+test("the main window names another Pairdown window when that window changed the open document", async () => {
+  const { app } = await openSecondDocument();
+  await app.press("id:doc-Beta.md");
+  await app.waitFor("text:other document");
+  await app.rightClick("id:doc-Beta.md");
+  await app.chooseMenuItem("在新窗口打开");
+  await app.type("label:Markdown 源码", "\nfrom the window");
+  await app.press("id:document-window-save");
+  await app.waitFor("text:已保存");
+  await app.setLifecycle("inactive");
+  await app.setLifecycle("active");
+  await app.waitFor("text:这篇在本应用的另一个窗口里改过，已载入最新的内容。");
+});
