@@ -74,8 +74,11 @@ export interface DocumentStore {
   read(id: string): Promise<ReadResult | null>;
   /** 存储里的版本等于 `baseVersion` 才写。写不进去（存储满了、断开了等）抛错，原文不变。 */
   write(id: string, text: string, baseVersion: Version): Promise<WriteResult>;
-  /** 名字已被占用时抛错，不覆盖。文件类后端会把名字过滤成合法文件名，以返回的 `name` 为准。 */
-  create(name: string, text: string): Promise<DocMeta>;
+  /**
+   * 名字已被占用时抛错，不覆盖。文件类后端清理文件名并使用文库相对目录，以返回的 `name` 为准。
+   * 桌面端制作副本时沿用源文件扩展名。
+   */
+  create(name: string, text: string, folder?: string, sourceId?: string): Promise<DocMeta>;
   rename(id: string, name: string): Promise<DocMeta>;
   /** 浏览器本地连同它的图片一起删；文件类后端只删这个 .md（assets/ 里的图片可能别的文档也在用）。 */
   remove(id: string): Promise<void>;

@@ -179,3 +179,20 @@ test("while a sync holds the storage it is not switched, and a switch in progres
   expect(again).not.toBe(null);
   again?.();
 });
+
+test("creating a file with an explicit library folder uses the connected gateway", async () => {
+  const gw = fakeGateway({ "notes/nested/Draft.md": "existing" });
+  await chooseBackend(null, true, gw.connect);
+  await startLibrary();
+
+  const inRoot = await createDocument("root", "Draft", "");
+  const inFolder = await createDocument("nested", "Draft", "notes/nested");
+
+  expect(inRoot.id).toBe("Draft.md");
+  expect(inFolder.id).toBe("notes/nested/Draft 2.md");
+  expect([...gw.docs]).toEqual([
+    ["notes/nested/Draft.md", "existing"],
+    ["Draft.md", "root"],
+    ["notes/nested/Draft 2.md", "nested"],
+  ]);
+});
