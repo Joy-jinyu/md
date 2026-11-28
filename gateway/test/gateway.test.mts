@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { connect as tcpConnect } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -36,6 +36,51 @@ test("读写：带对的 baseVersion 能写，版本是内容的 SHA-256；不�
   assert.deepEqual(resultOf(await c.request("read", { path: "a.md" })), { text: "第二版", version: w.version });
   assert.equal(await readFile(join(dir, "a.md"), "utf8"), "第二版");
   assert.deepEqual(await readdir(dir), ["a.md"]);
+});
+
+test("文库目录：列表包含空目录，新建目录不覆盖同名项并通知其他页面", async (t) => {
+  const { dir, port, connect } = await setup(t);
+  await mkdir(join(dir, "notes", "empty"), { recursive: true });
+  await mkdir(join(dir, "notes", "assets"));
+  await mkdir(join(dir, ".hidden"));
+  const c = rawClient(t, port, TEST_SITE);
+  const hello = resultOf<{ libraryActions: { folders: true; reveal: boolean } }>(await c.request("hello", { version: PROTOCOL_VERSION }));
+  assert.deepEqual(hello.libraryActions, { folders: true, reveal: process.platform === "darwin" });
+  const observer = await connect();
+  assert.deepEqual(resultOf(await c.request("listFolders")), { folders: ["notes", "notes/empty"] });
+  resultOf(await c.request("createFolder", { path: "notes/新建" }));
+  assert.equal(codeOf(await c.request("createFolder", { path: "notes/新建" })), "exists");
+  assert.equal(codeOf(await c.request("createFolder", { path: "missing/child" })), "not-found");
+  assert.deepEqual(new Set(resultOf<{ folders: string[] }>(await c.request("listFolders")).folders), new Set(["notes", "notes/empty", "notes/新建"]));
+  await until(() => observer.signals.find((event) => event.type === "relist"));
+});
+
+test("文件路径和新建目录以文库为边界，并校验目标类型", async (t) => {
+  const { dir, outside, connect } = await setup(t);
+  await writeFile(join(dir, "a.md"), "A");
+  await symlink(outside, join(dir, "external"));
+  const c = await connect();
+  assert.deepEqual(resultOf(await c.request("filePath", { path: "", folder: true })), { path: dir });
+  assert.deepEqual(resultOf(await c.request("filePath", { path: "a.md", folder: false })), { path: join(dir, "a.md") });
+  assert.equal(codeOf(await c.request("filePath", { path: "a.md", folder: true })), "bad-path");
+  assert.equal(codeOf(await c.request("filePath", { path: "a.md" })), "bad-request");
+  assert.equal(codeOf(await c.request("filePath", { path: "external", folder: true })), "bad-path");
+  assert.equal(codeOf(await c.request("createFolder", { path: "external/new" })), "bad-path");
+  assert.equal(codeOf(await c.request("createFolder", { path: "notes/assets/new" })), "bad-path");
+  assert.equal(codeOf(await c.request("reveal", { path: "external", folder: true })), process.platform === "darwin" ? "bad-path" : "not-supported");
+  assert.deepEqual(await readdir(outside), []);
+});
+
+test("文库目录：带扩展名的空目录在外部新增或删除也通知页面", async (t) => {
+  const { dir, connect } = await setup(t);
+  const c = await connect();
+  await mkdir(join(dir, "notes.md"));
+  await until(() => c.signals.find((event) => event.type === "relist"));
+  assert.deepEqual(resultOf(await c.request("listFolders")), { folders: ["notes.md"] });
+  c.signals.length = 0;
+  await rmdir(join(dir, "notes.md"));
+  await until(() => c.signals.find((event) => event.type === "relist"));
+  assert.deepEqual(resultOf(await c.request("listFolders")), { folders: [] });
 });
 
 test("版本冲突：外面改过（大小不变）后用旧版本写，拒绝并返回当前版本，不覆盖", async (t) => {

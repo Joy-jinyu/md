@@ -1,6 +1,6 @@
 /**
- * macOS 文库里原地改名（DESIGN.md「macOS 原地改名」）：文件名那一处换成输入框，选中扩展名之前的部分。
- * 回车、点到别处、输入框被收起（关侧栏、切页签、切视图）都算提交，Esc 放弃。网页仍用改名对话框。
+ * 在文档名的位置原地改名；文件后端只选中扩展名之前的部分。
+ * 回车、点到别处、输入框被收起（关侧栏、切页签、切视图）都算提交，Esc 放弃。
  */
 import { t } from "../../i18n";
 import { cleanup, type InputRef, keymap, signal } from "nsh";
@@ -8,6 +8,7 @@ import { Input } from "nsh/base";
 import { DOC_EXT } from "../../doc/doc-ext";
 import { messageOf } from "../../doc/message";
 import type { DocMeta } from "../../store/document-store";
+import { storageKind } from "../../store/backend";
 import { renameDocument } from "../../store/library";
 import { returnFocusToEditor } from "../editor/ui-state";
 import { panel } from "./panel-state";
@@ -22,8 +23,9 @@ export const settleRename = (): Promise<boolean> => active?.() ?? Promise.resolv
 type Trigger = "enter" | "blur" | "unmount";
 
 export function InlineRename(props: { doc: DocMeta; class: string }) {
-  const file = props.doc.id.slice(props.doc.id.lastIndexOf("/") + 1);
-  const stemLength = file.length - (DOC_EXT.exec(file)?.[0].length ?? 0);
+  const fileBacked = storageKind().kind !== "local";
+  const file = fileBacked ? props.doc.id.slice(props.doc.id.lastIndexOf("/") + 1) : props.doc.name;
+  const stemLength = file.length - (fileBacked ? DOC_EXT.exec(file)?.[0].length ?? 0 : 0);
   const draft = signal(file);
   /** 一开始选中扩展名之前的部分；用户一动就交还给输入框自己管。 */
   const initialRange = signal<{ start: number; end: number } | undefined>({ start: 0, end: stemLength });
@@ -46,7 +48,8 @@ export function InlineRename(props: { doc: DocMeta; class: string }) {
     return false;
   };
   const run = async (how: Trigger): Promise<boolean> => {
-    const stem = draft().trim().replace(DOC_EXT, "");
+    const name = draft().trim();
+    const stem = fileBacked ? name.replace(DOC_EXT, "") : name;
     if (stem === "") return fail(t("名字不能是空的", "Enter a name."), how);
     if (stem !== props.doc.name) {
       try {
@@ -87,7 +90,7 @@ export function InlineRename(props: { doc: DocMeta; class: string }) {
       onSubmit={() => void commit("enter")}
       onBlur={() => void commit("blur")}
       submitBehavior="submit"
-      accessibilityLabel={t("新文件名", "New file name")}
+      accessibilityLabel={fileBacked ? t("新文件名", "New file name") : t("新文库名", "New library name")}
       autoCapitalize="none"
       autoCorrect={false}
       class={`min-w-0 flex-1 rounded-(--radius-sm) border border-primary bg-background px-1 text-foreground ${props.class}`}
