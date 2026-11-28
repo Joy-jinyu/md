@@ -384,6 +384,21 @@ test("closing the footnote editor without typing leaves the caret after the refe
   await app.wait(100);
   await app.press("取消");
   await app.wait(100);
-  await app.type("label:正文", " more");
+  // 用键盘打，不用 app.type：键要落到真正有焦点的地方
+  for (const key of ["space", "m", "o", "r", "e"]) await app.keyboard.press(key);
+  expect(await saved(app)).toBe("Second claim[^1] more\n\n[^1]:\n");
+});
+
+test("Esc closes the footnote editor like Cancel and typing continues after the reference", async () => {
+  const app = await openDoc("Second claim\n");
+  await app.press("text:Second claim");
+  await app.keyboard.press("end");
+  await app.wait(100);
+  await app.keyboard.press("mod+alt+r");
+  await app.waitFor("id:atom-prompt");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:atom-prompt"), { timeout: 1000 });
+  await app.wait(100);
+  for (const key of ["space", "m", "o", "r", "e"]) await app.keyboard.press(key);
   expect(await saved(app)).toBe("Second claim[^1] more\n\n[^1]:\n");
 });

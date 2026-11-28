@@ -4,6 +4,7 @@ import { deleteRange, Input, insertContent, type RichEditorSession, setNodeAttri
 import { t } from "../../i18n";
 import { Button } from "../../ui/button";
 import type { AtomKind } from "./commands";
+import { EscapeCancels } from "./ImageBar";
 import { MATH_FENCE_LINE } from "./node-views";
 
 /** `dropWhenEmpty`：改成空的就删掉这一块（空的 front matter、空的透传块写出来只剩分隔符或空行）。 */
@@ -93,6 +94,7 @@ export function AtomPrompt(props: { prompt: AtomPromptState; kind: AtomKind }) {
   const spec = KINDS[props.kind];
   return (
     <View testID="atom-prompt" class="w-[360px] gap-2 rounded-(--radius) border border-border bg-popover p-2">
+      <EscapeCancels onEscape={p.close} />
       <Text class="text-[11px] text-muted-foreground">{spec.title}</Text>
       <Input
         ref={(node: { focus(): void }) => node.focus()}

@@ -20,8 +20,8 @@ const ALIGNS = [
 const current = (on: boolean, label: string) => (on ? `✓ ${label}` : label);
 const currentName = (on: boolean, name: string) => (on ? t(`${name}（当前）`, `${name} (current)`) : name);
 
-/** 替代文字输入框开着时 Esc 收起它。输入框自己的 onKeyDown 收不到 Esc（同 FindBar 的 EscapeCloses）。 */
-function EscapeCancels(props: { onEscape: () => void }) {
+/** 输入框开着时 Esc 收起它（替代文字框、原子块源码框）。输入框自己的 onKeyDown 收不到 Esc（同 FindBar 的 EscapeCloses）。 */
+export function EscapeCancels(props: { onEscape: () => void }) {
   keymap.bind("escape", props.onEscape, { when: "always" });
   return null;
 }
