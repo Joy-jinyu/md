@@ -5,7 +5,7 @@ import { parseCli, USAGE } from "./cli.mts";
 import { Library } from "./library.mts";
 import { LISTEN_HOST } from "./protocol.ts";
 import { startGateway } from "./server.mts";
-import { autoUpdater, readInstall } from "./update.mts";
+import { autoUpdater, installedGatewayVersion, readInstall } from "./update.mts";
 
 const parsed = parseCli(process.argv.slice(2));
 if (parsed.kind === "help") {
@@ -28,9 +28,17 @@ const site = managedRoot ? (await readInstall(managedRoot)).site : undefined;
 if (managedRoot && !site) console.error("配置里没有站点，线上页面连不上：pairdown config site <站点地址>");
 const origins = allowedOrigins(site, options.origins);
 if (origins.length === 0) console.error("没有放行任何页面来源：从源码跑时用 --origin <来源> 加上");
-const onClients = managedRoot ? autoUpdater(managedRoot, (s) => console.log(s)) : undefined;
+const buildVersion = managedRoot ? await installedGatewayVersion(managedRoot) : undefined;
+const onHello = managedRoot ? autoUpdater(managedRoot, {
+  runningVersion: buildVersion,
+  log: (message) => console.log(message),
+  restart: async () => {
+    await gateway.restartForUpdate();
+    process.exit(0);
+  },
+}) : undefined;
 const configPath = join(managedRoot ?? join(homedir(), ".pairdown"), "config.json");
-const gateway = await startGateway({ library, port: options.port, origins, onClients, configPath }).catch((e: Error) => {
+const gateway = await startGateway({ library, port: options.port, origins, onHello, buildVersion, configPath }).catch((e: Error) => {
   console.error(`启动失败：${e.message}`);
   process.exit(1);
 });

@@ -24,7 +24,7 @@ pairdown start | stop | restart | logs | update | uninstall
 
 配置在 `~/.pairdown/config.json`，日志在 `~/.pairdown/gateway.log`。
 
-**自动更新**（`src/update.mts`，只有装成后台服务才有）：有页面连上来时（最多 10 分钟一次）取 `<site>/gateway.version`（`make build-web` 写的，是 `gateway/` 目录的 git 树哈希），和装的时候记下的不一样就在后台重新下载 `main` 分支的 `gateway/`，等没有页面连着了退出，由 launchd 拉起新版；配置里没有 `site` 或 `repo` 就不更新，日志里说明。也就是说：这个仓库 `main` 分支上的网关代码会在装了的机器上自动运行，和第一次 `curl | sh` 是同一份信任。
+**自动更新**（`src/update.mts`，只有装成后台服务才有）：页面握手时取 `<site>/gateway.version`（`make build-web` 写的，是 `gateway/` 目录的 git 树哈希），与网关进程启动时的版本比较。不一致就在后台下载 `main` 分支的 `gateway/`。新版就绪后，网关会完成已接收的请求并退出，由 launchd 拉起新版，打开的页面会自动重连。配置里没有 `site` 或 `repo` 就不更新，日志里说明。也就是说：这个仓库 `main` 分支上的网关代码会在装了的机器上自动运行，和第一次 `curl | sh` 是同一份信任。
 
 ## 图床
 
