@@ -40,12 +40,13 @@ export function memoryFs(seed: Record<string, Data> = {}) {
       if (!isDir(path)) throw missing(path);
       return children(path);
     },
-    stat: (path: string) => {
+    stat: (path: string): { size: number; mode: number; mtimeMs: number } => {
       const data = files.get(path);
       if (data !== undefined) return { size: encode(data).length, mode: S_IFREG, mtimeMs: mtimes.get(path) ?? clock };
       if (isDir(path)) return { size: 0, mode: S_IFDIR, mtimeMs: clock };
       throw missing(path);
     },
+    lstat: (path: string) => fs.stat(path),
     /** 不给编码时给字节：Uint8Array 过桥会变成 `{ "0": … }` 这样的对象（2026-11-25 实测），所以给普通数组。 */
     readFile: (path: string, encoding?: string) => {
       const data = files.get(path);

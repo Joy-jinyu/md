@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rmdir, symlink, unlink, writeFile } from "node:fs/promises";
 import { connect as tcpConnect } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { Library } from "../src/library.mts";
 import { CLOSE_NO_HELLO, CLOSE_ORIGIN, CLOSE_VERSION, PROTOCOL_VERSION } from "../src/protocol.ts";
 import { codeOf, PNG, rawClient, resultOf, setup, TEST_SITE, until } from "./helpers.mts";
 
@@ -44,8 +45,8 @@ test("文库目录：列表包含空目录，新建目录不覆盖同名项并�
   await mkdir(join(dir, "notes", "assets"));
   await mkdir(join(dir, ".hidden"));
   const c = rawClient(t, port, TEST_SITE);
-  const hello = resultOf<{ libraryActions: { folders: true; reveal: boolean } }>(await c.request("hello", { version: PROTOCOL_VERSION }));
-  assert.deepEqual(hello.libraryActions, { folders: true, reveal: process.platform === "darwin" });
+  const hello = resultOf<{ libraryActions: { folders: true; reveal: boolean; trashFolder: boolean } }>(await c.request("hello", { version: PROTOCOL_VERSION }));
+  assert.deepEqual(hello.libraryActions, { folders: true, reveal: process.platform === "darwin", trashFolder: process.platform === "darwin" });
   const observer = await connect();
   assert.deepEqual(resultOf(await c.request("listFolders")), { folders: ["notes", "notes/empty"] });
   resultOf(await c.request("createFolder", { path: "notes/新建" }));
@@ -69,6 +70,28 @@ test("文件路径和新建目录以文库为边界，并校验目标类型", as
   assert.equal(codeOf(await c.request("createFolder", { path: "notes/assets/new" })), "bad-path");
   assert.equal(codeOf(await c.request("reveal", { path: "external", folder: true })), process.platform === "darwin" ? "bad-path" : "not-supported");
   assert.deepEqual(await readdir(outside), []);
+});
+
+test("移到废纸篓：保留目录内容，拒绝根目录、文件和符号链接", async (t) => {
+  const { dir, outside, connect } = await setup(t);
+  const library = await Library.open(dir);
+  const observer = await connect();
+  await mkdir(join(dir, "notes", "nested"), { recursive: true });
+  await mkdir(join(dir, "empty"));
+  await writeFile(join(dir, "notes", "nested", "a.md"), "Keep this");
+  await symlink(join(dir, "notes"), join(dir, "linked"));
+  const trash = async (path: string) => rename(path, join(outside, path.slice(path.lastIndexOf("/") + 1)));
+  for (const path of ["", "notes/nested/a.md", "linked", "linked/nested", "../outside"]) {
+    await assert.rejects(library.trashFolder(path, trash), { code: "bad-path" });
+  }
+  await until(() => observer.signals.find((event) => event.type === "relist"));
+  observer.signals.length = 0;
+  await library.trashFolder("empty", trash);
+  await library.trashFolder("notes", trash);
+  await until(() => observer.signals.find((event) => event.type === "relist"));
+  assert.deepEqual(await library.listFolders(), []);
+  assert.deepEqual(await readdir(join(outside, "empty")), []);
+  assert.equal(await readFile(join(outside, "notes", "nested", "a.md"), "utf8"), "Keep this");
 });
 
 test("文库目录：带扩展名的空目录在外部新增或删除也通知页面", async (t) => {

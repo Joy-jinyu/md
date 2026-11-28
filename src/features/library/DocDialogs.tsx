@@ -6,7 +6,7 @@ import { messageOf } from "../../doc/message";
 import { displayName } from "../../store/library";
 import { Button } from "../../ui/button";
 import { returnFocusToEditor } from "../editor/ui-state";
-import { addFolder, fileInfo, newFolderParent } from "./library-menu";
+import { addFolder, fileInfo, folderToTrash, newFolderParent } from "./library-menu";
 import { panel, timeLabel } from "./panel-state";
 import { requestLibrary } from "./requests";
 
@@ -59,6 +59,37 @@ function DeleteDialog() {
             </View>
           </View>
         )}
+      </If>
+    </Dialog>
+  );
+}
+
+function TrashFolderDialog() {
+  const close = () => {
+    folderToTrash.set(null);
+    returnFocusToEditor();
+  };
+  return (
+    <Dialog testID="folder-delete-confirm" open={folderToTrash() !== null} animation="fade"
+      accessibilityLabel={t("删除文件夹", "Delete folder")} closeOnEscape closeOnBackdropPress
+      onOpenChange={({ open }) => !open && close()} backdropClass="bg-scrim" class="mx-auto mt-32 w-full max-w-[400px] px-4">
+      <If when={folderToTrash()}>
+        {(folder) => {
+          const name = () => folder().slice(folder().lastIndexOf("/") + 1);
+          return (
+            <View class="gap-3 rounded-(--radius) border border-border bg-popover p-4">
+              <Text class="text-sm font-medium text-strong">{t(`删除「${name()}」？`, `Delete “${name()}”?`)}</Text>
+              <Text class="text-xs leading-5 text-muted-foreground">{t("此文件夹及其所有内容将移到废纸篓。", "This folder and all its contents will be moved to the Trash.")}</Text>
+              <View class="flex-row justify-end gap-1">
+                <Button testID="folder-delete-cancel" label={t("取消", "Cancel")} autoFocus onPress={close} />
+                <Button testID="folder-delete-now" label={t("移到废纸篓", "Move to Trash")} variant="primary" onPress={() => {
+                  requestLibrary({ kind: "trashFolder", folder: folder() });
+                  close();
+                }} />
+              </View>
+            </View>
+          );
+        }}
       </If>
     </Dialog>
   );
@@ -129,6 +160,7 @@ export function DocDialogs() {
   return (
     <>
       <DeleteDialog />
+      <TrashFolderDialog />
       <If when={newFolderParent() !== null}>
         <CreateFolderDialog parent={newFolderParent() ?? ""} />
       </If>

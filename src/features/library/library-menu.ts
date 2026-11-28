@@ -1,7 +1,7 @@
 import { Clipboard, computed, signal, Storage, type Point } from "nsh";
 import { messageOf } from "../../doc/message";
 import { t } from "../../i18n";
-import { IS_MACOS, createMacLibraryFolder, macLibraryFolders, macLibraryInfo, macLibraryPath, revealInFinder, showDocumentMenu } from "../../platform";
+import { IS_MACOS, createMacLibraryFolder, macLibraryFolders, macLibraryInfo, macLibraryPath, revealInFinder, showDocumentMenu, trashMacLibraryFolder } from "../../platform";
 import { cleanFileStem, dirOf } from "../../doc/file-name";
 import { storageKind } from "../../store/backend";
 import { allDocs } from "../../store/library";
@@ -14,6 +14,7 @@ const VIEW_KEY = "md.macosLibraryView";
 const view = signal<"articles" | "tree">("articles");
 const folders = signal<{ gateway: ReturnType<typeof gateway>; paths: string[] }>();
 const expanded = signal<ReadonlySet<string>>(new Set());
+export const folderToTrash = signal<string | null>(null);
 export const newFolderParent = signal<string | null>(null);
 export const fileInfo = signal<{ path: string; name: string; size: number; updatedAt: number } | null>(null);
 
@@ -102,11 +103,29 @@ export async function addFolder(parent: string, name: string) {
   await refreshLibraryFolders();
 }
 
+export async function trashLibraryFolder(folder: string) {
+  if (!folder) throw new Error(t("不能删除文库根目录", "Cannot delete the library root"));
+  if (IS_MACOS) return trashMacLibraryFolder(folder);
+  const client = gateway();
+  if (!client?.libraryActions()?.trashFolder) throw new Error(t("网关不支持将文件夹移到废纸篓", "The gateway cannot move folders to Trash"));
+  await client.trashFolder(folder);
+}
+
 function report(operation: () => Promise<void>) {
   void operation().catch((error: unknown) => say(() => messageOf(error), "warn"));
 }
 
 export type LibraryMenuTarget = { folder: string; doc?: DocMeta; open?: () => void; focusSearch: () => void };
+
+export type PreparedPath = { pending?: Promise<string>; path?: string };
+
+export function libraryPathLookup(target: LibraryMenuTarget): (() => Promise<string>) | undefined {
+  const client = gateway();
+  const destination = target.doc?.id ?? target.folder;
+  if (IS_MACOS) return () => macLibraryPath(destination, !target.doc);
+  if (client?.libraryActions()) return () => client.filePath(destination, !target.doc);
+  if (client && destination) return () => Promise.resolve(destination);
+}
 
 type LibraryAction = {
   testID?: string;
@@ -119,14 +138,13 @@ type LibraryAction = {
 const separator = { type: "separator" } as const;
 type LibraryMenuItem = LibraryAction | typeof separator;
 
-export function libraryMenuItems(target: LibraryMenuTarget): LibraryMenuItem[] {
+export function libraryMenuItems(target: LibraryMenuTarget, readPrepared?: () => PreparedPath | undefined): LibraryMenuItem[] {
   const doc = target.doc;
   const client = gateway();
   const actions = client?.libraryActions();
   const destination = doc?.id ?? target.folder;
   const reveal = IS_MACOS ? revealInFinder : actions?.reveal ? client?.reveal : undefined;
-  const path = () => IS_MACOS ? macLibraryPath(destination, !doc)
-    : actions && client ? client.filePath(destination, !doc) : Promise.resolve(destination);
+  const path = libraryPathLookup(target);
   const groups: LibraryMenuItem[][] = [
     [
       ...(target.open ? [{ label: t("打开", "Open"), onSelect: target.open }] : []),
@@ -151,25 +169,29 @@ export function libraryMenuItems(target: LibraryMenuTarget): LibraryMenuItem[] {
       { label: t("制作副本", "Duplicate"), disabled: !!doc.problem, onSelect: () => requestLibrary({ kind: "duplicate", id: doc.id }) },
       { testID: "doc-rename", label: t("改文库名…", "Rename…"), onSelect: () => panel.renaming.set(doc) },
       { testID: "doc-history", label: t("版本历史…", "Version History…"), onSelect: () => requestLibrary({ kind: "history", id: doc.id }) },
-      ...(IS_MACOS || actions ? [{
+      ...(path && (IS_MACOS || actions) ? [{
         label: t("显示简介…", "Get Info…"), onSelect: () => report(async () => {
           const info = IS_MACOS ? await macLibraryInfo(doc.id) : { path: await path(), size: doc.size, updatedAt: doc.updatedAt };
           fileInfo.set({ ...info, name: doc.id.slice(doc.id.lastIndexOf("/") + 1) });
         }),
       }] : []),
       { testID: "doc-delete", label: t("删除…", "Delete…"), onSelect: () => panel.deleting.set(doc) },
-    ] : [],
+    ] : target.folder && (IS_MACOS || actions?.trashFolder) ? [{
+      testID: "folder-delete", label: t("删除文件夹…", "Delete Folder…"), onSelect: () => folderToTrash.set(target.folder),
+    }] : [],
     [
-      ...(IS_MACOS || (client && (destination || actions)) ? [{
+      ...(path ? [{
         testID: "library-copy-path",
         label: IS_MACOS || actions ? t("复制文件路径", "Copy File Path") : t("复制文库内路径", "Copy Library-Relative Path"),
         onSelect: () => report(async () => {
-          if (await Clipboard.writeText(await path()) === "failed") throw new Error(t("没能复制文件路径。", "Could not copy the file path."));
+          const prepared = readPrepared?.();
+          const text = prepared?.path ?? await (prepared?.pending ?? path());
+          if (await Clipboard.writeText(text) === "failed") throw new Error(t("没能复制文件路径。", "Could not copy the file path."));
         }),
       }] : []),
       ...(reveal ? [{
         testID: "library-reveal",
-        label: t("在访达中显示", "Reveal in Finder"),
+        label: doc ? t("在访达中显示", "Reveal in Finder") : t("在访达中打开", "Open in Finder"),
         onSelect: () => report(() => reveal(destination, !doc)),
       }] : []),
     ],

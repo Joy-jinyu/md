@@ -232,6 +232,19 @@ export class Library {
     });
   }
 
+  trashFolder(rel: string, trash: (path: string) => Promise<void>): Promise<void> {
+    return this.serial(async () => {
+      const path = await resolveInLibrary(this.root, rel, "folder");
+      if ((await realpath(path).catch((e) => mapFsError(e, rel))) !== path) {
+        throw new GatewayError("bad-path", "不能通过符号链接删除文件夹");
+      }
+      if (!(await lstat(path).catch((e) => mapFsError(e, rel))).isDirectory()) {
+        throw new GatewayError("bad-path", `不是文件夹：${rel}`);
+      }
+      await trash(path);
+    });
+  }
+
   async filePath(rel: string, folder: boolean): Promise<string> {
     const path = folder && rel === "" ? this.root : await resolveInLibrary(this.root, rel, folder ? "folder" : "doc");
     const info = await lstat(path).catch((e) => mapFsError(e, rel));
