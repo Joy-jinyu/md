@@ -62,6 +62,20 @@ export async function macLibraryPath(id: string, folder = false): Promise<string
   return id ? `${root}/${id}` : root;
 }
 
+export async function macTrashFolderPath(folder: string): Promise<string> {
+  checkFolder(folder);
+  if (!folder) throw new Error(t("不能删除文库根目录", "Cannot delete the library root"));
+  const fs = await fsModule();
+  let path = await libraryRoot();
+  for (const part of folder.split("/")) {
+    path += `/${part}`;
+    if (part.normalize("NFKC").toLowerCase() === ASSET_DIR || !isDir((await fs.lstat(path)).mode)) {
+      throw new Error(t("文件夹路径无效", "Invalid library folder path"));
+    }
+  }
+  return path;
+}
+
 const baseOf = (id: string) => id.slice(id.lastIndexOf("/") + 1);
 const stemOf = (id: string) => stemWith(id, DOC_EXT);
 const extOf = (id: string) => DOC_EXT.exec(id)?.[0] ?? ".md";

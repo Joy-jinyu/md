@@ -13,6 +13,7 @@ export type LibraryRequest =
   /** 打开系统交来的文件（绝对路径）：在文库里就直接打开，不在就导入一份副本。 */
   | { kind: "openPath"; path: string }
   | { kind: "remove"; id: string }
+  | { kind: "trashFolder"; folder: string }
   /** 把现在这篇换成一个旧版本。 */
   | { kind: "restore"; text: string }
   /** 开着的这篇在别处删掉了：把这里的内容存成一篇新文档（`rescue`），或者不要了（`abandon`）。 */

@@ -11,6 +11,7 @@ import { closeDocument, discardDocument, flush, holdDocument, latestDocument, re
 import { addSnapshot } from "../../store/history";
 import { allDocs, createDocument, currentDocId, displayName, mostRecent, openDocName, readDocument, refreshLibrary, removeDocument } from "../../store/library";
 import { problemText } from "./external";
+import { refreshLibraryFolders, trashLibraryFolder } from "./library-menu";
 import { clearWarning, say } from "./receipt";
 import type { LibraryRequest } from "./requests";
 import { historyOpen, pendingFind } from "./requests";
@@ -119,6 +120,28 @@ export function createLibraryActions(show: Show) {
     await openFallback(show);
   };
 
+  const trashFolder = async (folder: string) => {
+    const id = currentDocId();
+    const containsCurrent = id?.startsWith(`${folder}/`);
+    if (containsCurrent) {
+      const saved = await flush();
+      if (!saved.ok) return say(() => whyNotSaved(saved, t("删除文件夹", "delete the folder")), "warn");
+    }
+    const resume = containsCurrent ? await holdDocument() : null;
+    const name = folder.slice(folder.lastIndexOf("/") + 1);
+    try {
+      await trashLibraryFolder(folder);
+    } catch (error) {
+      resume?.();
+      return say(() => t(`没能将「${name}」移到废纸篓：${messageOf(error)}`, `Could not move “${name}” to the Trash: ${messageOf(error)}`), "warn");
+    }
+    if (resume) discardDocument();
+    await refreshLibraryFolders();
+    if (resume) await openFallback(show);
+    else await refreshLibrary();
+    say(() => t(`已将「${name}」移到废纸篓。`, `Moved “${name}” to the Trash.`), "info");
+  };
+
   const restore = async (text: string) => {
     const id = currentDocId();
     if (!id) return;
@@ -190,6 +213,8 @@ export function createLibraryActions(show: Show) {
           return openPath(request.path);
         case "remove":
           return remove(request.id);
+        case "trashFolder":
+          return trashFolder(request.folder);
         case "restore":
           return restore(request.text);
         case "rescue":
