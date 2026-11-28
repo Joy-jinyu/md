@@ -3,7 +3,6 @@ import { log } from "../log";
 import { t } from "../i18n";
 import { signal, Storage } from "nsh";
 import { cleanFileStem, dirOf } from "../doc/file-name";
-import { createMacLibraryDocument } from "../platform";
 import { markdownTitle } from "../doc/title";
 import { backendTag, documentStore, missedGatewayLibrary, releaseKeys } from "./backend";
 import { renameTracked } from "./document";
@@ -124,9 +123,7 @@ export function noteMeta(meta: DocMeta) {
 
 export async function createDocument(text: string, name = newDocumentName(), folder?: string, sourceId?: string): Promise<DocMeta> {
   const next = uniqueName(name, docs(), folder ? `${folder}/` : "");
-  const meta = folder !== undefined
-    ? await createMacLibraryDocument(next, text, folder, sourceId)
-    : await documentStore.create(next, text);
+  const meta = await documentStore.create(next, text, folder, sourceId);
   await releaseKeys(meta.id).catch((e: unknown) => log.warn("old keys not released", e));
   noteMeta(meta);
   return meta;

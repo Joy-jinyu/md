@@ -257,7 +257,7 @@ function serializeWrite<T>(path: string, action: () => Promise<T>): Promise<T> {
   });
 }
 
-export async function createMacLibraryDocument(name: string, text: string, folder = "", sourceId?: string): Promise<DocMeta> {
+async function createMacLibraryDocument(name: string, text: string, folder = "", sourceId?: string): Promise<DocMeta> {
   checkFolder(folder);
   if (sourceId) checkId(sourceId);
   const { fs, root } = await ready();
