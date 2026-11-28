@@ -354,13 +354,16 @@ test("the macOS library menu creates empty folders and files, copies paths, and 
   expect(app.shows("id:folder-Notes/Empty")).toBe(false);
 });
 
-test("the macOS library menu reveals documents and folders in Finder, focuses search, and deletes after confirming", async () => {
+test("the macOS library menu reveals documents and opens folders in Finder, focuses search, and deletes after confirming", async () => {
   const disk = memoryFs({ "Notes/A.md": "# A\n\nbody\n", "B.md": "# B\n\nbeta words\n" });
   const runs: string[][] = [];
   let finderFails = false;
   const process = {
     run: async (command: string, args: string[]) => {
       runs.push([command, ...args]);
+      if (command === "/usr/bin/osascript" && !finderFails) {
+        disk.modules["fs/promises"].rename(`${LIBRARY}/Notes/A.md`, `${HOME}/.Trash/Notes/A.md`);
+      }
       return finderFails
         ? { code: 1, signal: null, stdout: "", stderr: "The file does not exist." }
         : { code: 0, signal: null, stdout: "", stderr: "" };
@@ -377,18 +380,18 @@ test("the macOS library menu reveals documents and folders in Finder, focuses se
   await app.rightClick("id:doc-Notes/A.md");
   await app.chooseMenuItem("文件树（树状视图）");
   await app.rightClick("id:folder-Notes");
-  await app.chooseMenuItem("在访达中显示");
+  await app.chooseMenuItem("在访达中打开");
   await app.waitUntil(() => runs.length === 2);
-  expect(runs[1]).toEqual(["/usr/bin/open", "-R", "/Users/t/Documents/Pairdown/Notes"]);
+  expect(runs[1]).toEqual(["/usr/bin/open", "/Users/t/Documents/Pairdown/Notes"]);
 
   await app.press("id:library-actions");
-  await app.chooseMenuItem("在访达中显示");
+  await app.chooseMenuItem("在访达中打开");
   await app.waitUntil(() => runs.length === 3);
-  expect(runs[2]).toEqual(["/usr/bin/open", "-R", "/Users/t/Documents/Pairdown"]);
+  expect(runs[2]).toEqual(["/usr/bin/open", "/Users/t/Documents/Pairdown"]);
 
   finderFails = true;
   await app.rightClick("id:folder-Notes");
-  await app.chooseMenuItem("在访达中显示");
+  await app.chooseMenuItem("在访达中打开");
   await app.waitFor("text:The file does not exist.");
 
   await app.rightClick("id:folder-Notes");
@@ -402,6 +405,23 @@ test("the macOS library menu reveals documents and folders in Finder, focuses se
   await app.press("id:delete-now");
   await app.waitUntil(() => !("B.md" in disk.library()));
   expect(Object.keys(disk.library())).toEqual(["Notes/A.md"]);
+
+  await app.press("id:library-actions");
+  expect(app.menu()?.some((item) => item.label === "删除文件夹…")).toBe(false);
+  await app.keyboard.press("escape");
+  await app.rightClick("id:folder-Notes");
+  await app.chooseMenuItem("删除文件夹…");
+  await app.press("id:folder-delete-cancel");
+  expect(Object.keys(disk.library())).toEqual(["Notes/A.md"]);
+
+  finderFails = false;
+  await app.rightClick("id:folder-Notes");
+  await app.chooseMenuItem("删除文件夹…");
+  await app.press("id:folder-delete-now");
+  await app.waitUntil(() => !app.shows("id:folder-Notes"));
+  expect(runs.at(-1)?.[0]).toBe("/usr/bin/osascript");
+  expect(runs.at(-1)?.at(-1)).toBe(`${LIBRARY}/Notes`);
+  expect(disk.files.has(`${HOME}/.Trash/Notes/A.md`)).toBe(true);
 });
 
 test("article cards show the folder, the file name with its extension and a two-line excerpt; the tree shows the library and file names with extensions", async () => {

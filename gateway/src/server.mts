@@ -7,6 +7,7 @@ import { checkHost, checkUpgrade } from "./auth.mts";
 import { describeError, GatewayError } from "./errors.mts";
 import { parseImageHost, readImageHost, uploadImage, viewOf, writeImageHost } from "./image-host.mts";
 import type { Library } from "./library.mts";
+import { TRASH_COMMAND, trashArguments } from "./macos.ts";
 import {
   CLOSE_BUSY, CLOSE_NO_HELLO, CLOSE_ORIGIN, CLOSE_VERSION, HELLO_TIMEOUT_MS, LISTEN_HOST, MAX_ASSET_BYTES, MAX_MESSAGE_BYTES,
   PROTOCOL_VERSION, type ErrorBody, type Op, type RequestMap, type ServerMessage,
@@ -72,11 +73,17 @@ function handlers(lib: Library, transfer: TransferDeps, maxTransfers: number, ho
     list: async () => ({ docs: await lib.list() }),
     listFolders: async () => ({ folders: await lib.listFolders() }),
     createFolder: async (m) => (await lib.createFolder(str(m, "path")), {}),
+    trashFolder: async (m) => {
+      if (!CAN_REVEAL) throw new GatewayError("not-supported", "这个网关不能将文件夹移到废纸篓");
+      await lib.trashFolder(str(m, "path"), async (path) => { await exec(TRASH_COMMAND, trashArguments(path), { timeout: 5000 }); });
+      return {};
+    },
     filePath: async (m) => ({ path: await lib.filePath(str(m, "path"), bool(m, "folder")) }),
     reveal: async (m) => {
       if (!CAN_REVEAL) throw new GatewayError("not-supported", "这个网关不能在访达中显示文件");
-      const path = await lib.filePath(str(m, "path"), bool(m, "folder"));
-      await exec("/usr/bin/open", ["-R", path], { timeout: 5000 });
+      const folder = bool(m, "folder");
+      const path = await lib.filePath(str(m, "path"), folder);
+      await exec("/usr/bin/open", folder ? [path] : ["-R", path], { timeout: 5000 });
       return {};
     },
     read: (m) => lib.read(str(m, "path")),
@@ -171,7 +178,7 @@ function serveConnection(ws: WebSocket, lib: Library, table: ReturnType<typeof h
       clearTimeout(helloTimer);
       onReady();
       const result: RequestMap["hello"]["result"] = {
-        version: PROTOCOL_VERSION, library: lib.name, libraryActions: { folders: true, reveal: CAN_REVEAL },
+        version: PROTOCOL_VERSION, library: lib.name, libraryActions: { folders: true, reveal: CAN_REVEAL, trashFolder: CAN_REVEAL },
       };
       return send(ws, { type: "reply", id: req.id, ok: true, result });
     }

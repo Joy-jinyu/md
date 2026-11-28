@@ -119,7 +119,8 @@ type LibraryActions = NonNullable<Result<"hello">["libraryActions"]>;
 
 const RESULT_SHAPE: Partial<Record<Op, (r: Obj) => boolean>> = {
   hello: (r) => r.version === PROTOCOL_VERSION && typeof r.library === "string" && r.library !== "" && (r.libraryActions === undefined ||
-    (isObj(r.libraryActions) && r.libraryActions.folders === true && typeof r.libraryActions.reveal === "boolean")),
+    (isObj(r.libraryActions) && r.libraryActions.folders === true && typeof r.libraryActions.reveal === "boolean" &&
+      (r.libraryActions.trashFolder === undefined || typeof r.libraryActions.trashFolder === "boolean"))),
   list: (r) => Array.isArray(r.docs) && r.docs.every((d) => isObj(d) && typeof d.path === "string" && typeof d.size === "number" && typeof d.mtimeMs === "number" && (d.head === undefined || typeof d.head === "string")),
   listFolders: (r) => isStrings(r.folders),
   filePath: (r) => typeof r.path === "string" && r.path !== "",
@@ -373,6 +374,7 @@ export interface GatewayBackend {
   libraryActions(): LibraryActions | undefined;
   listFolders(): Promise<string[]>;
   createFolder(path: string): Promise<void>;
+  trashFolder(path: string): Promise<void>;
   filePath(path: string, folder: boolean): Promise<string>;
   reveal(path: string, folder: boolean): Promise<void>;
   /** 不用它了：断开，不再重连。 */
@@ -539,6 +541,7 @@ export async function openGateway(timeoutMs: number, connect: Connect = webSocke
     libraryActions: keeper.libraryActions,
     listFolders: async () => (await keeper.call("listFolders", {})).folders,
     createFolder: async (path) => { await keeper.call("createFolder", { path }); },
+    trashFolder: async (path) => { await keeper.call("trashFolder", { path }); },
     filePath: async (path, folder) => (await keeper.call("filePath", { path, folder })).path,
     reveal: async (path, folder) => { await keeper.call("reveal", { path, folder }); },
   };

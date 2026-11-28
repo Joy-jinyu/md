@@ -124,10 +124,11 @@ export type ImageHostInput = (ImageHostSettings & { headers?: Record<string, str
  * 图片的 doc + src：src 是写在正文里的地址，相对 doc 所在目录；不给 doc 时相对文库根目录。
  */
 export type RequestMap = {
-  hello: { params: { version: number }; result: { version: number; library: string; libraryActions?: { folders: true; reveal: boolean } } };
+  hello: { params: { version: number }; result: { version: number; library: string; libraryActions?: { folders: true; reveal: boolean; trashFolder?: boolean } } };
   list: { params: {}; result: { docs: DocMeta[] } };
   listFolders: { params: {}; result: { folders: string[] } };
   createFolder: { params: { path: string }; result: {} };
+  trashFolder: { params: { path: string }; result: {} };
   /** folder 为 true 时，空路径表示文库根目录。 */
   filePath: { params: { path: string; folder: boolean }; result: { path: string } };
   reveal: { params: { path: string; folder: boolean }; result: {} };
