@@ -38,7 +38,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      E2E_ORIGIN: http://127.0.0.1:8813
+      PAIRDOWN_SITE: http://127.0.0.1:8813
+      PAIRDOWN_GITHUB_CLIENT_ID: pairdownci
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4
@@ -64,12 +65,14 @@ jobs:
         run: |
           mkdir -p dist/e2e
           npx --yes wrangler@4.169.0 dev --local --ip 127.0.0.1 --port 8813 \
+            --var "GITHUB_CLIENT_ID:$PAIRDOWN_GITHUB_CLIENT_ID" \
+            --var GITHUB_CLIENT_SECRET:pairdown-ci-placeholder \
             --show-interactive-dev-session=false >dist/e2e/wrangler.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           for attempt in {1..60}; do
-            if curl --fail --silent --max-time 2 "$E2E_ORIGIN/" >/dev/null; then
-              python tests/e2e/web.py -v
+            if curl --fail --silent --max-time 2 "$PAIRDOWN_SITE/" >/dev/null; then
+              E2E_ORIGIN="$PAIRDOWN_SITE" python tests/e2e/web.py -v
               exit
             fi
             if ! kill -0 "$server_pid" 2>/dev/null; then
