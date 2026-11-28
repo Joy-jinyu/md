@@ -191,6 +191,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     },
     askLink: link.show,
     askAtom: atom.insert,
+    editAtom: atom.edit,
     toggleSource: source.toggle,
     codeBlock: { chooseLanguage: overlays.chooseLanguage, copy: overlays.copy },
     images: { insert: () => void pickImages(session), transferAll: () => void transferAllImages(session) },
