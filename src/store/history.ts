@@ -3,6 +3,7 @@
  * 快照记的是「被这次保存换掉的那一版」：第一次保存时、距上一份快照超过 5 分钟、或者改动大时留一份。
  * 存储写满时快照先让位：正文写不进去时由 document.ts 调 `makeRoom` 删最旧的快照再写。
  */
+import { log } from "../log";
 import { isQuotaError, type Kv, LOCAL_TAG, localKv, scopedKey } from "./kv";
 
 export interface Snapshot {
@@ -38,7 +39,7 @@ function parse(raw: unknown): Snapshot[] {
     if (!Array.isArray(list)) return [];
     return list.filter((s): s is Snapshot => typeof s === "object" && s !== null && typeof s.at === "number" && typeof s.text === "string");
   } catch (e) {
-    console.warn("history unreadable", e);
+    log.warn("history unreadable", e);
     return [];
   }
 }
@@ -85,7 +86,7 @@ async function store(id: string, next: (list: Snapshot[]) => Snapshot[] | null):
       return true;
     } catch (e) {
       if (!isQuotaError(e) || !(await makeRoom())) {
-        console.warn("snapshot not saved", e);
+        log.warn("snapshot not saved", e);
         return false;
       }
     }

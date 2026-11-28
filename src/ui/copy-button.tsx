@@ -1,4 +1,5 @@
 /** 「复制」图标按钮：放在一眼就是拿去用的字旁边（命令、设备码、报错原因），点了写进剪贴板，右边短暂写「已复制」。规则见 DESIGN.md「文字可选、可复制」。 */
+import { log } from "../log";
 import { t } from "../i18n";
 import { cleanup, signal, Text, View } from "nsh";
 import { writeClipboard } from "./clipboard";
@@ -21,7 +22,7 @@ export function CopyButton(props: { text: string; label: string; testID?: string
       },
       // 写不进去（浏览器不让写）时不自己消失：字本身可以选中再按复制键
       (e: unknown) => {
-        console.warn("copy failed", e);
+        log.warn("copy failed", e);
         state.set("failed");
       },
     );

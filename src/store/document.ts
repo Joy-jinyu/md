@@ -4,6 +4,7 @@
  * 别处把这篇删了也是 conflict（`deleted`），等用户选存成新文档还是放弃。
  * 写入一次只跑一个（排队），不然前一次还没写完、后一次带着旧版本去写，会被当成冲突。
  */
+import { log } from "../log";
 import { t } from "../i18n";
 import { signal } from "nsh";
 import { documentStore, elsewhereWords } from "./backend";
@@ -94,7 +95,7 @@ export async function openDocument(id: string): Promise<string | null> {
   held = false;
   attempted = null;
   state.set({ kind: "idle" });
-  await documentStore.sweepAssets?.(id, read.text).catch((e: unknown) => console.warn("unused images not swept", id, e));
+  await documentStore.sweepAssets?.(id, read.text).catch((e: unknown) => log.warn("unused images not swept", id, e));
   return read.text;
 }
 
@@ -127,7 +128,7 @@ export function stashUnsaved(): boolean {
   try {
     text = produce();
   } catch (e) {
-    console.error("unsaved text unreadable", e);
+    log.error("unsaved text unreadable", e);
     return false;
   }
   return text === stored || writeStash({ id, base, text });
@@ -175,7 +176,7 @@ function written(id: string, text: string, result: Extract<WriteResult, { ok: tr
   attempted = null;
   noteMeta(result.meta);
   noteTitle(result.meta.id, text);
-  noteSaved(id, previous, text).catch((e: unknown) => console.warn("snapshot skipped", e));
+  noteSaved(id, previous, text).catch((e: unknown) => log.warn("snapshot skipped", e));
 }
 
 async function flushNow(): Promise<SaveResult> {
@@ -273,7 +274,7 @@ function changedSince(expected: Expected): boolean {
   try {
     return latestDocument() !== expected.text;
   } catch (e) {
-    console.warn("unsaved text unreadable", e);
+    log.warn("unsaved text unreadable", e);
     return true;
   }
 }
@@ -405,8 +406,8 @@ export function renameTracked(id: string, rename: () => Promise<DocMeta>): Promi
     const meta = await rename();
     if (meta.id === id) return meta;
     // 新名字上可能留着删掉的那篇的历史：先删，这篇没有历史时也不能接着它的
-    await dropHistory(meta.id).catch((e: unknown) => console.warn("old history not dropped", e));
-    await moveHistory(id, meta.id).catch((e: unknown) => console.warn("history not moved", e));
+    await dropHistory(meta.id).catch((e: unknown) => log.warn("old history not dropped", e));
+    await moveHistory(id, meta.id).catch((e: unknown) => log.warn("history not moved", e));
     retarget(id, meta.id);
     return meta;
   });

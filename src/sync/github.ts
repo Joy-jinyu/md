@@ -3,6 +3,7 @@
  * token 由调用方（account.ts）从 store 读出来传进来，只放在请求头里；日志只记方法、路径和状态码，错误提示里不带 token。
  * 接口字段以 docs.github.com 的 Gist REST 文档为准（2026-11-25 读）。
  */
+import { log } from "../log";
 import { t } from "../i18n";
 import { cleanFileStem } from "../doc/file-name";
 import { GITHUB_API } from "./config";
@@ -151,11 +152,11 @@ export function createGitHub(token: string, fetchFn: Fetch, onUnauthorized: () =
         body: body === undefined ? undefined : JSON.stringify(body),
       });
     } catch (e) {
-      console.warn("github request failed", method, path, e instanceof Error ? e.message : String(e));
+      log.warn("github request failed", method, path, e instanceof Error ? e.message : String(e));
       throw new SyncError("network", t("连不上 GitHub，检查网络后再同步。", "Could not reach GitHub. Check your connection and try syncing again."));
     }
     if (res.ok) return res;
-    console.warn("github request failed", method, path, res.status);
+    log.warn("github request failed", method, path, res.status);
     if (res.status === 401) onUnauthorized();
     throw errorFor(res, what);
   }
@@ -164,7 +165,7 @@ export function createGitHub(token: string, fetchFn: Fetch, onUnauthorized: () =
     try {
       return (await res.json()) as unknown;
     } catch (e) {
-      console.warn("github response unreadable", e);
+      log.warn("github response unreadable", e);
       throw new SyncError("invalid", t("GitHub 回的内容读不懂，过一会儿再试。", "GitHub returned an unreadable response. Try again shortly."));
     }
   }
@@ -178,11 +179,11 @@ export function createGitHub(token: string, fetchFn: Fetch, onUnauthorized: () =
     try {
       res = await fetchFn(file.raw_url, NO_STORE);
     } catch (e) {
-      console.warn("gist raw download failed", e instanceof Error ? e.message : String(e));
+      log.warn("gist raw download failed", e instanceof Error ? e.message : String(e));
       throw new SyncError("network", t("连不上 GitHub，检查网络后再同步。", "Could not reach GitHub. Check your connection and try syncing again."));
     }
     if (!res.ok) {
-      console.warn("gist raw download failed", res.status);
+      log.warn("gist raw download failed", res.status);
       throw errorFor(res, t("这篇的全文", "the full text of this document"));
     }
     return res.text();

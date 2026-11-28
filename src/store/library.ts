@@ -1,4 +1,5 @@
 /** 文档库：有哪几篇、现在开着哪一篇、上次开的是哪一篇。界面读这里的列表，增删改名都经这里。 */
+import { log } from "../log";
 import { t } from "../i18n";
 import { signal, Storage } from "nsh";
 import { cleanFileStem, dirOf } from "../doc/file-name";
@@ -98,7 +99,7 @@ export async function startLibrary(): Promise<string> {
   const list = (await refreshLibrary()).filter((d) => !d.problem);
   if (list.length === 0) return (await createDocument("")).id;
   const last = await lastOpened().catch((e: unknown) => {
-    console.warn("last opened document unreadable", e);
+    log.warn("last opened document unreadable", e);
     return null;
   });
   return list.find((d) => d.id === last)?.id ?? (mostRecent(list) as DocMeta).id;
@@ -112,7 +113,7 @@ export function markOpened(id: string) {
   current.set(id);
   openName = docs().find((d) => d.id === id)?.name ?? "";
   if (missedGatewayLibrary() !== null) return;
-  Storage.setItem(lastOpenedKey(), id).catch((e: unknown) => console.warn("last opened document not saved", e));
+  Storage.setItem(lastOpenedKey(), id).catch((e: unknown) => log.warn("last opened document not saved", e));
 }
 
 /** 一篇的说明变了（刚写过、改过名）：换掉列表里那一项。 */
@@ -126,7 +127,7 @@ export async function createDocument(text: string, name = newDocumentName(), fol
   const meta = folder !== undefined
     ? await createMacLibraryDocument(next, text, folder, sourceId)
     : await documentStore.create(next, text);
-  await releaseKeys(meta.id).catch((e: unknown) => console.warn("old keys not released", e));
+  await releaseKeys(meta.id).catch((e: unknown) => log.warn("old keys not released", e));
   noteMeta(meta);
   return meta;
 }
@@ -139,8 +140,8 @@ export async function renameDocument(id: string, name: string): Promise<DocMeta>
   const meta = await renameTracked(id, () => documentStore.rename(id, clean));
   if (meta.id !== id) {
     // 新名字上可能留着删掉的那篇的同步记录：先挪成墓碑，这篇没有记录时也不能接着推进那个 Gist
-    await buryRecord(meta.id).catch((e: unknown) => console.warn("old sync record not buried", e));
-    await moveSyncRecord(id, meta.id).catch((e: unknown) => console.warn("sync record not moved", e));
+    await buryRecord(meta.id).catch((e: unknown) => log.warn("old sync record not buried", e));
+    await moveSyncRecord(id, meta.id).catch((e: unknown) => log.warn("sync record not moved", e));
   }
   const title = seenTitles.get(id);
   if (meta.id !== id && title !== undefined) seenTitles.set(meta.id, title);
@@ -154,7 +155,7 @@ export async function renameDocument(id: string, name: string): Promise<DocMeta>
 export async function removeDocument(id: string) {
   await documentStore.remove(id);
   setDocs(docs().filter((d) => d.id !== id));
-  await releaseKeys(id).catch((e: unknown) => console.warn("keys of removed document not released", e));
+  await releaseKeys(id).catch((e: unknown) => log.warn("keys of removed document not released", e));
 }
 
 export const readDocument = (id: string): Promise<ReadResult | null> => documentStore.read(id);

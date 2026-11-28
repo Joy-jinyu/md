@@ -5,6 +5,7 @@
  * 同步记录里有基线全文，可能很大，所以和版本历史一样放在 kv.ts 选的键值库（浏览器里是 IndexedDB）；其余是小键，放 Storage。
  * 文档删了，它的同步记录不留在 id 上（文件类后端的 id 是路径，同名的新文档会落到同一个 id 上、接着推进旧 Gist），挪成按 Gist id 记的墓碑（`buryRecord`）。
  */
+import { log } from "../log";
 import { Storage } from "nsh";
 import { LOCAL_TAG, localKv, scopedKey } from "./kv";
 
@@ -55,7 +56,7 @@ function parseJson(raw: unknown): unknown {
   try {
     return JSON.parse(raw) as unknown;
   } catch (e) {
-    console.warn("sync data unreadable", e);
+    log.warn("sync data unreadable", e);
     return null;
   }
 }

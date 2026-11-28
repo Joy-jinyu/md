@@ -3,6 +3,7 @@
  * 窗口回到前台时重读登录（别的标签页可能刚登录、退出或换了账号：换了就清掉上一个账号的待选事项）。
  * `reload`：同步把开着的这篇换成了 GitHub 上的内容，编辑页要重新载入。
  */
+import { log } from "../../log";
 import { t } from "../../i18n";
 import { effect, lifecycle, untracked } from "nsh";
 import { messageOf } from "../../doc/message";
@@ -28,7 +29,7 @@ async function completeWebLogin() {
     syncOpen.set(true);
     await discoverRemote();
   } catch (e) {
-    console.warn("web sign-in not finished", messageOf(e));
+    log.warn("web sign-in not finished", messageOf(e));
     say(messageOf(e), "warn");
   }
 }

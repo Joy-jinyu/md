@@ -1,3 +1,4 @@
+import { log } from "../../log";
 import { Clipboard, computed, signal, Storage, type Point } from "nsh";
 import { messageOf } from "../../doc/message";
 import { t } from "../../i18n";
@@ -25,7 +26,7 @@ export function restoreLibraryView() {
   restored = true;
   void Storage.getItem(VIEW_KEY).then((saved) => {
     if (!viewChanged && saved === "tree") view.set(saved);
-  }).catch((error: unknown) => console.warn("读取文库视图失败", error));
+  }).catch((error: unknown) => log.warn("读取文库视图失败", error));
 }
 
 export const supportsFileTree = () => IS_MACOS || storageKind().kind === "gateway";
@@ -61,7 +62,7 @@ export async function refreshLibraryFolders() {
 function setView(mode: "articles" | "tree") {
   viewChanged = true;
   view.set(mode);
-  void Storage.setItem(VIEW_KEY, mode).catch((error: unknown) => console.warn("未能记住文库视图", error));
+  void Storage.setItem(VIEW_KEY, mode).catch((error: unknown) => log.warn("未能记住文库视图", error));
 }
 
 export const libraryView = view;

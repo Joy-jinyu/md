@@ -2,6 +2,7 @@
  * 插图时图片放哪（DESIGN.md「M3：图片」的「图床」）：设置了图床，先问要不要传（「上传到图床」确认框；用户选过「以后不再问」就直接传），传不上的那张存本地；
  * 连着网关但没设置时，问一次（「设置图床」对话框），用户选过「不用图床」就不再问。没有图床接口（浏览器本地、macOS、旧网关）一律存本地。
  */
+import { log } from "../../log";
 import { signal } from "nsh";
 import { type Phrase, phrase, t } from "../../i18n";
 import { messageOf } from "../../doc/message";
@@ -37,7 +38,7 @@ async function decide(api: ImageHostApi, ask: boolean): Promise<ImageHostApi | n
   const choice = await askImageHost();
   if (choice === "never") {
     const why = await saveSkipImageHost(true);
-    if (why) console.warn("skip image host not saved", why);
+    if (why) log.warn("skip image host not saved", why);
   }
   return choice === "saved" ? api : null;
 }
@@ -81,7 +82,7 @@ async function confirmed(api: ImageHostApi, host: ImageHostView, ask: boolean, c
   const choice = await confirmUpload(count, hostName(host));
   if (choice === "always") {
     const why = await saveAutoUpload(true);
-    if (why) console.warn("auto upload not saved", why);
+    if (why) log.warn("auto upload not saved", why);
   }
   return choice === "local" ? null : api;
 }
@@ -98,7 +99,7 @@ export async function uploadTarget(ask: boolean, count: number): Promise<ImageHo
     // 刚在「设置图床」里点了「保存并上传」的，不再问第二遍
     return host ? await confirmed(api, host, ask, count) : await decide(api, ask);
   } catch (e) {
-    console.warn(e instanceof ImageHostUnsupported ? "gateway has no image host, storing locally" : "image host unreadable, storing locally", e);
+    log.warn(e instanceof ImageHostUnsupported ? "gateway has no image host, storing locally" : "image host unreadable, storing locally", e);
     return null;
   }
 }
@@ -109,7 +110,7 @@ export async function placeImage(target: ImageHostApi | null, docId: string, byt
   try {
     return { src: await target.upload(bytes) };
   } catch (e) {
-    console.warn("image not uploaded, storing locally", e);
+    log.warn("image not uploaded, storing locally", e);
     return { src: await documentStore.putAsset(docId, bytes), notUploaded: messageOf(e) };
   }
 }

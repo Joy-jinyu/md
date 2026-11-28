@@ -2,6 +2,7 @@
  * 冲突提示，两种：这篇在别处（另一个标签页）存过、这里也有没存的修改，让用户选一边，另一边存进版本历史；
  * 或者这篇在别处删掉了，让用户选存成新文档还是放弃。都不静默覆盖、不静默丢。
  */
+import { log } from "../../log";
 import { Text, View } from "nsh";
 import { t } from "../../i18n";
 import { elsewhereWords } from "../../store/backend";
@@ -19,7 +20,7 @@ function choose(pick: () => Promise<SaveResult>, done?: () => void) {
       if (!result.error.deleted && saveState().kind === "conflict") say(result.error.detail, "warn");
     },
     (e: unknown) => {
-      console.error("conflict choice failed", e);
+      log.error("conflict choice failed", e);
       say(() => t(`出错了：${e instanceof Error ? e.message : String(e)}`, `Something went wrong: ${e instanceof Error ? e.message : String(e)}`), "warn");
     },
   );

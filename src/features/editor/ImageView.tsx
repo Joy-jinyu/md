@@ -3,6 +3,7 @@
  * 外链（http / https）直接交给 Image 载入（网页上靠响应头的 CSP 只放开图片，见 .claude/rules/security.md）；载入失败显示地址、原因和「在浏览器打开」「转存到本地」；
  * 载入中、找不到、载入失败、地址不支持都有占位，不留空白。宽度按百分比或像素，对齐左 / 中 / 右。
  */
+import { log } from "../../log";
 import { cleanup, effect, Image, type JSX, signal, Text, untracked, View } from "nsh";
 import type { RichNodeViewProps } from "nsh/base";
 import { t } from "../../i18n";
@@ -63,7 +64,7 @@ async function loadAsset(docId: string | null, src: string, keep: (url: string) 
     knownSizes.set(`${docId}\n${src}`, size);
     return { kind: "ready", url, width: size.width, height: size.height };
   } catch (e) {
-    console.warn("image not loaded", src, e);
+    log.warn("image not loaded", src, e);
     return { kind: "problem", text: () => t(`图片载入失败：${src}（${e instanceof Error ? e.message : String(e)}）`, `Could not load image: ${src} (${e instanceof Error ? e.message : String(e)})`) };
   }
 }
@@ -75,7 +76,7 @@ async function loadDirect(src: string, failed: () => Shown): Promise<Shown> {
     knownSizes.set(src, size);
     return { kind: "ready", url: src, width: size.width, height: size.height };
   } catch (e) {
-    console.warn("image not loaded", src.slice(0, 80), e);
+    log.warn("image not loaded", src.slice(0, 80), e);
     return failed();
   }
 }

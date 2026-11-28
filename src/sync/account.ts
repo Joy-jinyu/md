@@ -2,6 +2,7 @@
  * GitHub 账号：登没登录、登录（两种流程）、退出。token 从 store/sync-store.ts 读、只交给 github.ts 的请求头，界面只拿到账号名。
  * 退出登录（或者 GitHub 说 token 失效了）时删掉本机存的 token。
  */
+import { log } from "../log";
 import { type Phrase, t } from "../i18n";
 import { signal } from "nsh";
 import { messageOf } from "../doc/message";
@@ -41,7 +42,7 @@ export async function restoreAccount(): Promise<Account> {
     const saved = await readAuth();
     account.set(saved ? { kind: "signed-in", login: saved.login } : { kind: "signed-out" });
   } catch (e) {
-    console.warn("sync sign-in unreadable", e);
+    log.warn("sync sign-in unreadable", e);
     account.set({ kind: "signed-out" });
   }
   return account();
@@ -56,7 +57,7 @@ export async function signOut() {
 
 /** 401：token 失效了，删掉，变成没登录。 */
 function expired() {
-  signOut().catch((e: unknown) => console.error("sign-out after 401 failed", e));
+  signOut().catch((e: unknown) => log.error("sign-out after 401 failed", e));
 }
 
 /** 拿到 token 以后：问出账号名，连 token 一起存进本机，变成已登录。 */
@@ -100,7 +101,7 @@ export async function beginDeviceLogin() {
     await finishSignIn(result.token);
     device.set({ kind: "idle" });
   } catch (e) {
-    console.error("sign-in not finished", e);
+    log.error("sign-in not finished", e);
     device.set({ kind: "failed", message: () => t(`没能完成登录：${messageOf(e)}`, `Could not complete sign-in: ${messageOf(e)}`) });
   }
 }

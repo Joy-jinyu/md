@@ -1,4 +1,5 @@
 /** 设置里的「快捷键」一类：列出全部命令和它的键，可以改、清除、恢复默认。布局见 DESIGN.md「屏幕：设置」。 */
+import { log } from "../../log";
 import { type Phrase, phrase, t } from "../../i18n";
 import { keymap, signal, Text, View } from "nsh";
 import { Button as BaseButton, Input } from "nsh/base";
@@ -143,7 +144,7 @@ function KeyRecorder(props: { onKey: (key: string) => void; onCancel: () => void
     try {
       keymap.bind(keystroke, () => props.onKey(fromKeymapName(keystroke)), { when: "always" });
     } catch (e) {
-      console.debug("not bindable, skipped while recording", keystroke, e);
+      log.debug("not bindable, skipped while recording", keystroke, e);
     }
   }
   keymap.bind("escape", props.onCancel, { when: "always" });

@@ -2,6 +2,7 @@
  * 手动同步一次（实施计划 4.8，MVP 不自动）：逐篇按 src/sync/plan.ts 的判定推、拉，或者记下要用户选的事。
  * 不静默丢任何一边：两边都改了、一边删了，都放进「要你选的事」；拉之前本机那版先存进版本历史。
  */
+import { log } from "../../log";
 import { type Phrase, t } from "../../i18n";
 import { signal } from "nsh";
 import { messageOf } from "../../doc/message";
@@ -215,7 +216,7 @@ async function orphans(api: GitHub, login: string, present: Set<string>, records
       if (issue) found.push(issue);
     } catch (e) {
       if (fatal(e)) throw e;
-      console.warn("deleted document not checked", gistId, e);
+      log.warn("deleted document not checked", gistId, e);
       found.push({ kind: "failed", id: gistId, name: link.fileName, message: messageOf(e) });
     }
   }
@@ -269,7 +270,7 @@ async function syncDocs(r: Run, docs: DocMeta[], records: Map<string, SyncRecord
       else if (outcome !== "same") found.push(outcome);
     } catch (e) {
       if (fatal(e)) throw e;
-      console.warn("document not synced", doc.id, e);
+      log.warn("document not synced", doc.id, e);
       found.push({ kind: "failed", id: doc.id, name: displayName(doc), message: messageOf(e) });
     }
   }
@@ -303,11 +304,11 @@ export async function runSync() {
     owner.set(login);
     issues.set(found);
     lastAt.set(now);
-    await saveLastSync(now).catch((e: unknown) => console.warn("last sync time not saved", e));
+    await saveLastSync(now).catch((e: unknown) => log.warn("last sync time not saved", e));
     run.set({ kind: "done", pushed, pulled, asked: found.length, uploaded: 0, excluded: 0 });
     if (currentDocId()) await refreshLibrary();
   } catch (e) {
-    console.warn("sync failed", e instanceof SyncError ? e.kind : "", messageOf(e));
+    log.warn("sync failed", e instanceof SyncError ? e.kind : "", messageOf(e));
     run.set({ kind: "error", message: messageOf(e) });
   } finally {
     unpin();
@@ -325,7 +326,7 @@ export async function discoverRemote() {
     issues.update((list) => [...list.filter((i) => i.kind !== "remote-only"), ...found]);
     if (found.length > 0) run.set({ kind: "listed" });
   } catch (e) {
-    console.warn("remote documents not listed", messageOf(e));
+    log.warn("remote documents not listed", messageOf(e));
     run.set({ kind: "error", message: messageOf(e) });
   }
 }

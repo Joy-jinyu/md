@@ -5,6 +5,7 @@
  * nsh 0.6.0 没有监听文件的接口，外面改了靠窗口重新获得焦点时比对（编辑页的 checkExternal）。
  * 要 nsh.json 的 `capabilities.fs` 给这个文件夹读写、`capabilities.homeDir` 给出用户目录。
  */
+import { log } from "../../log";
 import { t } from "../../i18n";
 import { DOC_EXT } from "../../doc/doc-ext";
 import { headOf } from "../../doc/excerpt";
@@ -109,7 +110,7 @@ const isFile = (mode: number) => (mode & S_IFMT) === 0o100000;
 async function walk(fs: Fs, root: string, rel: string, depth: number, out: string[], sweep: boolean, folders?: string[]) {
   for (const name of await fs.readdir(rel ? `${root}/${rel}` : root)) {
     const path = rel ? `${rel}/${name}` : name;
-    if (sweep && TEMP_FILE.test(name)) await fs.unlink(`${root}/${path}`).catch((e: unknown) => console.warn("old temp file not removed", path, e));
+    if (sweep && TEMP_FILE.test(name)) await fs.unlink(`${root}/${path}`).catch((e: unknown) => log.warn("old temp file not removed", path, e));
     if (name.startsWith(".")) continue;
     try {
       const { mode } = await fs.stat(`${root}/${path}`);
@@ -121,7 +122,7 @@ async function walk(fs: Fs, root: string, rel: string, depth: number, out: strin
       else if (isFile(mode) && DOC_EXT.test(name)) out.push(path);
     } catch (e) {
       // 链接指到文库外、读不了的子文件夹：跳过它，不挡住整个列表
-      console.warn("library entry skipped", path, e);
+      log.warn("library entry skipped", path, e);
     }
   }
 }
@@ -148,7 +149,7 @@ async function describe(fs: Fs, root: string, id: string): Promise<DocMeta | nul
     const meta = metaOf(id, stat.size, stat.mtimeMs, "", problem);
     return head === undefined ? meta : { ...meta, head };
   } catch (e) {
-    console.warn("library file skipped", id, e);
+    log.warn("library file skipped", id, e);
     return null;
   }
 }
@@ -181,7 +182,7 @@ async function writeAtomic(fs: Fs, path: string, data: string | Uint8Array, befo
     await before?.();
     await fs.rename(temp, path);
   } catch (e) {
-    if (await fs.exists(temp).catch(() => false)) await fs.unlink(temp).catch((err: unknown) => console.warn("temp file left behind", err));
+    if (await fs.exists(temp).catch(() => false)) await fs.unlink(temp).catch((err: unknown) => log.warn("temp file left behind", err));
     throw e;
   }
 }
@@ -358,7 +359,7 @@ export async function locateFile(path: string): Promise<{ kind: "library"; id: s
     bytes = await fs.readFile(path);
   } catch (e) {
     // 多半是 ERR_ACCESS_DENIED：nsh 不因为系统交来了这个文件就给读它的权限（只给文库和「下载」）
-    console.warn("opened file unreadable", e);
+    log.warn("opened file unreadable", e);
     return { kind: "outside", name, text: null };
   }
   const text = decode(bytes);

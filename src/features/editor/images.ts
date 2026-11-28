@@ -2,6 +2,7 @@
  * 正文里的图片：粘贴 / 拖入 / 选择框插图（存进文档库、正文写相对路径）、粘贴网页带来的 data: 图片转存、外链图片转存到本地。
  * 存哪、怎么存都交给 store 的 documentStore（putAsset / transfer），传不传图床见 image-host.ts；这里只管拿字节、改正文里的地址、报结果。
  */
+import { log } from "../../log";
 import { Picker, signal } from "nsh";
 import { chain, command, type RichEditorSession, type RichNodeJSON, setMeta, setNodeAttribute } from "nsh/base";
 import { type Phrase, phrase, t } from "../../i18n";
@@ -118,7 +119,7 @@ export async function insertImageBytes(session: RichEditorSession, files: { name
       if (why) local.push(() => t(`「${f.name}」${why}`, `${f.name}: ${why}`));
       nodes.push({ type: "image", attrs: { src: placed.src, alt: "" } });
     } catch (e) {
-      console.warn("image not stored", e);
+      log.warn("image not stored", e);
       failed.push(() => t(`「${f.name}」${messageOf(e)}`, `${f.name}: ${messageOf(e)}`));
     }
   }
@@ -137,7 +138,7 @@ export async function pickImages(session: RichEditorSession) {
     const files = await Promise.all(picked.filter((p) => p.file).map(async (p) => ({ name: p.name, data: new Uint8Array(await p.file!.arrayBuffer()) })));
     await insertImageBytes(session, files);
   } catch (e) {
-    console.error("pick images failed", e);
+    log.error("pick images failed", e);
     say(() => t(`没能打开选择框：${messageOf(e)}`, `Could not open the file picker: ${messageOf(e)}`), "warn");
   }
 }
@@ -152,7 +153,7 @@ export async function insertImageFiles(session: RichEditorSession, paths: string
     try {
       files.push({ name, data: await readImageFile(path) });
     } catch (e) {
-      console.warn("dropped image unreadable", e);
+      log.warn("dropped image unreadable", e);
       if (e instanceof AssetRejected) tooBig.push(() => t(`「${name}」${e.message}`, `${name}: ${e.message}`));
       else failed.push(name);
     }
@@ -197,7 +198,7 @@ async function storeSources(session: RichEditorSession, sources: string[]) {
       if (placed.notUploaded) local.push(placed.notUploaded);
       replaceSrc(session, src, placed.src, false);
     } catch (e) {
-      console.warn("pasted data image not stored", e);
+      log.warn("pasted data image not stored", e);
       failed.push(messageOf(e));
     }
   }
@@ -217,7 +218,7 @@ async function transferOne(session: RichEditorSession, docId: string, url: strin
   try {
     return replaceSrc(session, url, await documentStore.transfer!(docId, url)) > 0 ? null : NO_REFERENCE;
   } catch (e) {
-    console.warn("image not transferred", e);
+    log.warn("image not transferred", e);
     return messageOf(e);
   }
 }
@@ -298,7 +299,7 @@ async function readDropped(session: RichEditorSession, files: DroppedFile[]) {
     try {
       read.push({ name: f.name, data: new Uint8Array(await f.file.arrayBuffer()) });
     } catch (e) {
-      console.warn("dropped image unreadable", e);
+      log.warn("dropped image unreadable", e);
       failed.push(t(`「${f.name}」读不出来（${messageOf(e)}）`, `Could not read ${f.name} (${messageOf(e)})`));
     }
   }

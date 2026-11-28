@@ -3,6 +3,7 @@
  * 文档 id 就是文库内的相对路径（`notes/a.md`），版本是网关给的内容 SHA-256。
  * 断开后每隔一会儿重连，连上后通知 watch（`all`），由编辑页按版本比对、接着保存；断开期间的请求直接失败，不排队。
  */
+import { log } from "../log";
 import { t } from "../i18n";
 import { signal } from "nsh";
 import {
@@ -264,12 +265,12 @@ class Channel implements Session {
     try {
       raw = JSON.parse(text);
     } catch (e) {
-      console.warn("gateway message unreadable", e);
+      log.warn("gateway message unreadable", e);
       return;
     }
     const m = readMessage(raw);
     if (m === null) {
-      console.warn("gateway message has an unexpected shape");
+      log.warn("gateway message has an unexpected shape");
       // 看不懂的回复也要让等它的请求结束，不然请求一直挂着
       if (isObj(raw) && typeof raw.id === "number") this.settle(raw.id, (w) => w.reject(new GatewayFailure("bad-reply", badReplyMessage())));
       return;
@@ -284,7 +285,7 @@ class Channel implements Session {
       if (!this.live || !socket) return reject(new GatewayFailure("disconnected", disconnectedMessage()));
       const id = this.next++;
       const timer = setTimeout(() => {
-        console.warn("gateway request timed out", op);
+        log.warn("gateway request timed out", op);
         this.end(CLOSE_NO_REPLY);
       }, ms);
       this.pending.set(id, { op, resolve: resolve as (v: unknown) => void, reject, timer });
@@ -464,7 +465,7 @@ class Keeper {
     } catch (e) {
       this.disposed = true;
       if (e instanceof GatewayRefused) throw e;
-      console.debug("no local gateway, using browser storage", e);
+      log.debug("no local gateway, using browser storage", e);
       return false;
     }
     this.library = this.session.library;
@@ -550,7 +551,7 @@ class Keeper {
       next = await openSession(this.connect, this.hooks, { handshakeMs: this.timeoutMs * 4, requestMs: this.requestMs });
     } catch (e) {
       if (e instanceof GatewayRefused) return this.stop(e.message);
-      console.debug("gateway still unreachable", e);
+      log.debug("gateway still unreachable", e);
       return this.schedule(this.backoff());
     }
     if (this.disposed) return next.close();
@@ -640,7 +641,7 @@ async function renameLanded(call: Call, whenConnected: WhenConnected, id: string
     const paths = new Set((await call("list", {})).docs.map((d) => d.path));
     return paths.has(to) && !paths.has(id);
   } catch (e) {
-    console.warn("rename not confirmed", e);
+    log.warn("rename not confirmed", e);
     return false;
   }
 }
@@ -667,7 +668,7 @@ async function renameDoc(call: Call, known: Known, whenConnected: WhenConnected,
   try {
     return (await call("list", {})).docs.map(toMeta).find((d) => d.id === to) ?? fallback;
   } catch (e) {
-    console.warn("library not listed after rename", e);
+    log.warn("library not listed after rename", e);
     return fallback;
   }
 }
@@ -786,7 +787,7 @@ function decodeURIComponentSafe(src: string): string {
   try {
     return decodeURIComponent(src);
   } catch (e) {
-    console.warn("image address not decodable", e);
+    log.warn("image address not decodable", e);
     return src;
   }
 }

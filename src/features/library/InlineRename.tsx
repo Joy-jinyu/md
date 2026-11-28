@@ -2,6 +2,7 @@
  * 在文档名的位置原地改名；文件后端只选中扩展名之前的部分。
  * 回车、点到别处、输入框被收起（关侧栏、切页签、切视图）都算提交，Esc 放弃。
  */
+import { log } from "../../log";
 import { t } from "../../i18n";
 import { cleanup, type InputRef, keymap, signal } from "nsh";
 import { Input } from "nsh/base";
@@ -55,7 +56,7 @@ export function InlineRename(props: { doc: DocMeta; class: string }) {
       try {
         await renameDocument(props.doc.id, stem);
       } catch (e) {
-        console.error("rename failed", e);
+        log.error("rename failed", e);
         return fail(t(`没能改名：${messageOf(e)}`, `Could not rename: ${messageOf(e)}`), how);
       }
     }

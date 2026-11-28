@@ -1,4 +1,5 @@
 /** 设置里的「存储」一类：现在文档、图片存在哪，以及把浏览器里的文档复制进网关的文库。布局见 DESIGN.md「屏幕：设置」。 */
+import { log } from "../../log";
 import { type Phrase, phrase, t } from "../../i18n";
 import { signal, Text, View } from "nsh";
 import { messageOf } from "../../doc/message";
@@ -107,7 +108,7 @@ function CopyToLibrary() {
       result.set({ text: () => reportText(report), failed: report.failed.length > 0 || report.imagesFailed.length > 0 });
       await refreshLibrary();
     } catch (e) {
-      console.error("copy to library failed", e);
+      log.error("copy to library failed", e);
       result.set({ text: () => t(`没能复制：${messageOf(e)}`, `Could not copy: ${messageOf(e)}`), failed: true });
     } finally {
       running.set(false);
