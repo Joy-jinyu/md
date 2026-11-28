@@ -679,8 +679,8 @@ function gatewayStore(call: Call, known: Known, whenConnected: WhenConnected): D
     list: async () => (await call("list", {})).docs.map(toMeta),
     read: (id) => readDoc(call, known, id),
     write: (id, text, baseVersion) => writeDoc(call, known, id, text, String(baseVersion)),
-    async create(name, text) {
-      const path = pathFor("", name);
+    async create(name, text, folder) {
+      const path = pathFor(folder ? `${folder}/` : "", name);
       try {
         const r = await call("create", { path, text });
         known.set(path, r.version);
