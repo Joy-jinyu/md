@@ -23,11 +23,11 @@ function kindOf(rel: string): "doc" | "asset" | null {
 }
 
 /**
- * 不是文档也不是图片的路径，要不要让页面重新 list：现在是目录（改名后的新名字、新建的目录），
- * 或者已经不在了且没有扩展名（多半是删掉、改走的目录）。
- * 已删的路径分不清原来是目录还是文件，按「没扩展名」猜：编辑器保存时的临时文件大都带扩展名，不会一直触发 relist。
+ * 新建、改名和删除目录都要重新列表。记住旧目录才能识别带扩展名的目录被删除；
+ * 没见过又已经不在的路径仍按「没扩展名」猜，避免带扩展名的普通文件引起重复列表。
  */
-async function needsRelist(root: string, rel: string): Promise<boolean> {
+async function needsRelist(root: string, rel: string, folders: ReadonlySet<string>): Promise<boolean> {
+  if (folders.has(rel)) return true;
   try {
     return (await lstat(join(root, rel))).isDirectory();
   } catch (e) {
@@ -51,10 +51,10 @@ async function collectChanges(lib: Library, batch: [string, "doc" | "asset"][], 
   return all.filter((c) => c !== null);
 }
 
-async function anyNeedsRelist(root: string, paths: string[], log: (s: string) => void): Promise<boolean> {
+async function anyNeedsRelist(root: string, paths: string[], folders: ReadonlySet<string>, log: (s: string) => void): Promise<boolean> {
   const hits = await Promise.all(
     paths.map((p) =>
-      needsRelist(root, p).catch((e) => {
+      needsRelist(root, p, folders).catch((e) => {
         log(`查看 ${p} 失败，按需要重新列表处理：${describeError(e)}`);
         return true;
       }),
@@ -70,6 +70,11 @@ async function anyNeedsRelist(root: string, paths: string[], log: (s: string) =>
 export function watchLibrary(lib: Library, emit: (e: ServerMessage) => void, log: (s: string) => void): () => void {
   const pending = new Map<string, "doc" | "asset">();
   const others = new Set<string>();
+  const scanFolders = () => lib.listFolders().then((paths) => new Set(paths)).catch((e) => {
+    log(`列表文件夹失败：${describeError(e)}`);
+    return new Set<string>();
+  });
+  let folders = scanFolders();
   let timer: NodeJS.Timeout | undefined;
   const flush = async () => {
     timer = undefined;
@@ -79,7 +84,14 @@ export function watchLibrary(lib: Library, emit: (e: ServerMessage) => void, log
     others.clear();
     const changes = await collectChanges(lib, batch, log);
     if (changes.length > 0) emit({ type: "changed", changes });
-    if (await anyNeedsRelist(lib.root, maybeDirs, log)) emit({ type: "relist" });
+    const knownFolders = await folders;
+    for (const { path, version } of changes) {
+      if (kindOf(path) === "doc" && (version === null || knownFolders.has(path))) maybeDirs.push(path);
+    }
+    if (await anyNeedsRelist(lib.root, maybeDirs, knownFolders, log)) {
+      folders = scanFolders();
+      emit({ type: "relist" });
+    }
   };
   const watcher = watch(lib.root, { recursive: true }, (_event, filename) => {
     if (!filename) return;

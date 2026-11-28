@@ -4,7 +4,7 @@
  */
 import { locale, t } from "../../i18n";
 import { signal } from "nsh";
-import { IS_MACOS } from "../../platform";
+import { CAN_HOVER } from "../../platform";
 import { latestDocument } from "../../store/document";
 import type { DocMeta } from "../../store/document-store";
 import { allDocs, currentDocId, displayName, readDocument } from "../../store/library";
@@ -24,12 +24,12 @@ export const panel = {
   deleting: signal<DocMeta | null>(null),
   /** 侧栏顶部那一行换成了搜索框。 */
   searchOpen: signal(false),
-  /** 鼠标在侧栏里：macOS 的「⋯」「+」只在这时出现，平时侧栏只留文档。 */
+  /** 鼠标在侧栏里：支持悬停时，「⋯」「+」只在这时出现，平时侧栏只留文档。 */
   pointerInside: signal(false),
 };
 
-/** 侧栏里的次要按钮（搜索、「⋯」「+」）此刻该不该藏起来：macOS 上指针不在侧栏里时藏，保持侧栏干净；网页一直显示（手机没有悬停）。 */
-export const sidebarToolsHidden = () => IS_MACOS && !panel.pointerInside();
+/** 侧栏里的次要按钮（搜索、「⋯」「+」）此刻该不该藏起来：支持悬停时指针离开侧栏就隐藏；触屏一直显示。 */
+export const sidebarToolsHidden = () => CAN_HOVER && !panel.pointerInside();
 
 /** 停止输入多久后开始搜（毫秒）：每敲一个字都把所有文档读一遍太浪费。 */
 const SEARCH_DELAY = 250;

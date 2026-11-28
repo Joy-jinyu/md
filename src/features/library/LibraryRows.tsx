@@ -3,12 +3,11 @@
  * macOS 从右键或「⋯」弹出系统菜单，网页用「⋯」展开行内操作。
  */
 import { t } from "../../i18n";
-import { type Point, Text, View, type ViewRef } from "nsh";
+import { cleanup, type Point, signal, Text, View, type ViewRef } from "nsh";
 import type { DocMeta } from "../../store/document-store";
 import { CAN_HOVER, IS_MACOS } from "../../platform";
 import { storageKind } from "../../store/backend";
 import { allDocs, currentDocId, displayName } from "../../store/library";
-import { Button } from "../../ui/button";
 import { Icon } from "../../ui/icon";
 import { IconButton } from "../../ui/icon-button";
 import { tip } from "../../ui/tooltip";
@@ -16,7 +15,8 @@ import { InlineRename, settleRename } from "./InlineRename";
 import { dirOf } from "../../doc/file-name";
 import { DOC_EXT } from "../../doc/doc-ext";
 import { excerptOf } from "../../doc/excerpt";
-import { folderExpanded, macFolders, showMacLibraryMenu, toggleFolder } from "./mac-library";
+import { folderExpanded, libraryFolders, showNativeLibraryMenu, toggleFolder, type LibraryMenuTarget } from "./library-menu";
+import { LibraryMenu } from "./LibraryMenu";
 import { problemText } from "./external";
 import { panel, sorted, timeLabel } from "./panel-state";
 import { requestLibrary } from "./requests";
@@ -29,7 +29,10 @@ export interface ListActions {
 /** 「+」和每行的「⋯」离底色边线 8（和行里上下的留白一样），两者中心在同一条竖线上。 */
 export const RIGHT_INSET = "mr-2";
 
-const LIBRARY_NAME = "Pairdown";
+const libraryName = () => {
+  const storage = storageKind();
+  return storage.kind === "gateway" ? storage.gateway.library() : "Pairdown";
+};
 const fileBacked = () => storageKind().kind !== "local";
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 const docsIn = (folder: string | undefined) =>
@@ -45,21 +48,25 @@ function docActions(props: ListActions & { doc: DocMeta }) {
     if (!current()) requestLibrary({ kind: "open", id: props.doc.id });
     props.onPicked();
   };
+  const target = () => ({ folder: dirOf(props.doc.id).slice(0, -1), doc: props.doc, open, focusSearch: props.focusSearch });
+  const setMenuOpen = (open: boolean) => {
+    if (open || expanded()) panel.expanded.set(open ? props.doc.id : null);
+  };
+  cleanup(() => { if (expanded()) setMenuOpen(false); });
   const showMenu = async (anchor?: Point, belowButton = false) => {
-    const doc = props.doc;
-    panel.expanded.set(doc.id);
+    if (!IS_MACOS) return setMenuOpen(true);
+    setMenuOpen(true);
     try {
       const button = belowButton ? await moreButton?.measure() : null;
       const position = button ? { x: button.pagePosition.x, y: button.pagePosition.y + button.bounds.size.height } : anchor;
-      await showMacLibraryMenu({ folder: dirOf(doc.id).slice(0, -1), doc, open, focusSearch: props.focusSearch }, position);
+      await showNativeLibraryMenu(target(), position);
     } finally {
-      if (panel.expanded() === doc.id) panel.expanded.set(null);
+      setMenuOpen(false);
     }
   };
   const name = () => displayName(props.doc);
-  /** macOS 原地改名中：这一行不当按钮用，里面是输入框。 */
-  const renaming = () => IS_MACOS && panel.renaming()?.id === props.doc.id;
-  const more = (always = false) => (
+  const renaming = () => panel.renaming()?.id === props.doc.id;
+  const trigger = (always: boolean) => (
     <IconButton
       testID={`doc-more-${props.doc.id}`}
       ref={IS_MACOS ? (node) => { moreButton = node; } : undefined}
@@ -69,31 +76,20 @@ function docActions(props: ListActions & { doc: DocMeta }) {
       active={expanded()}
       compact
       class={CAN_HOVER && !expanded() && !always ? `${RIGHT_INSET} opacity-0 group-hover:opacity-100 focus-visible:opacity-100` : RIGHT_INSET}
-      onPress={() => {
-        if (IS_MACOS) void showMenu(undefined, true);
-        else panel.expanded.set(expanded() ? null : props.doc.id);
-      }}
+      onPress={IS_MACOS ? () => void showMenu(undefined, true) : undefined}
     />
   );
-  return { current, expanded, open, showMenu, name, more, renaming };
-}
-
-/** 网页的「⋯」展开在行下面的一排按钮。 */
-function InlineActions(props: { doc: DocMeta }) {
-  return (
-    <View class="flex-row flex-wrap gap-1 pb-2 pl-2">
-      <Button testID="doc-rename" label={t("改文库名", "Rename in library")} onPress={() => panel.renaming.set(props.doc)} />
-      <Button testID="doc-history" label={t("版本历史", "Version history")} onPress={() => requestLibrary({ kind: "history", id: props.doc.id })} />
-      <Button testID="doc-delete" label={t("删除", "Delete")} onPress={() => panel.deleting.set(props.doc)} />
-    </View>
+  const more = (always = false) => IS_MACOS ? trigger(always) : (
+    <LibraryMenu target={target()} trigger={trigger(always)} open={expanded()} onOpenChange={({ open }) => setMenuOpen(open)} />
   );
+  return { current, expanded, open, showMenu, name, more, renaming };
 }
 
 /** 卡片第一行左边：文件类后端写所在文件夹（根目录写「Pairdown」）；浏览器本地没有文件夹，标题和文库名不同时写文库名。 */
 function cardPlace(doc: DocMeta): string {
   if (!fileBacked()) return doc.title && doc.title !== doc.name ? t(`文库名：${doc.name}.md`, `Library name: ${doc.name}.md`) : "";
   const dir = dirOf(doc.id).slice(0, -1);
-  return dir ? baseName(dir) : LIBRARY_NAME;
+  return dir ? baseName(dir) : libraryName();
 }
 
 /** 文章卡片：所在文件夹 · 时间，文件名（扩展名淡一档），两行摘要。「⋯」盖在文件名那一行右边，不在卡片的按钮里面。 */
@@ -113,7 +109,7 @@ export function DocCard(props: ListActions & { doc: DocMeta }) {
           accessibilityLabel={a.renaming() ? undefined : problem() ? t(`${big()}${ext()}（${problem()}）`, `${big()}${ext()} (${problem()})`) : `${big()}${ext()}`}
           accessibilityState={{ selected: a.current() }}
           onPress={a.renaming() ? undefined : () => void a.open()}
-          onContextMenu={IS_MACOS && !a.renaming() ? ({ pagePosition }) => void a.showMenu(pagePosition) : undefined}
+          onContextMenu={!a.renaming() ? ({ pagePosition }) => void a.showMenu(pagePosition) : undefined}
           class="min-w-0 gap-0.5 rounded-(--radius-sm) px-2 py-2 active:bg-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <View class="flex-row items-center gap-2">
@@ -135,9 +131,6 @@ export function DocCard(props: ListActions & { doc: DocMeta }) {
           </If>
         </View>
         <View class="absolute right-0 top-[22px]">{a.more()}</View>
-        <If when={!IS_MACOS && a.expanded()}>
-          <InlineActions doc={props.doc} />
-        </If>
       </View>
     </View>
   );
@@ -193,9 +186,10 @@ function FolderRow(props: ListActions & { folder: string; depth: number }) {
     void settleRename();
     toggleFolder(props.folder);
   };
-  const showMenu = (anchor?: Point) => showMacLibraryMenu({ folder: props.folder, open: () => {
+  const target = { folder: props.folder, open: () => {
     if (!folderExpanded(props.folder)) open();
-  }, focusSearch: props.focusSearch }, anchor);
+  }, focusSearch: props.focusSearch };
+  const menu = folderMenu(target);
   return (
     <View>
       <View class="group flex-row items-center rounded-(--radius-sm) hover:bg-hover">
@@ -205,7 +199,7 @@ function FolderRow(props: ListActions & { folder: string; depth: number }) {
           accessibilityLabel={name()}
           accessibilityState={{ expanded: folderExpanded(props.folder) }}
           onPress={open}
-          onContextMenu={({ pagePosition }) => void showMenu(pagePosition)}
+          onContextMenu={({ pagePosition }) => menu.show(pagePosition)}
           style={indent(props.depth)}
           class={TREE_ROW}
         >
@@ -213,7 +207,7 @@ function FolderRow(props: ListActions & { folder: string; depth: number }) {
           <Icon name="folder" size={14} color="muted-foreground" />
           <Text style={{ numberOfLines: 1 }} class="min-w-0 shrink text-[13px] text-foreground">{name()}</Text>
         </View>
-        <IconButton testID={`folder-more-${props.folder}`} icon="ellipsis" label={t(`「${name()}」的更多操作`, `More actions for “${name()}”`)} compact class={`${RIGHT_INSET} opacity-0 group-hover:opacity-100 focus-visible:opacity-100`} onPress={() => void showMenu()} />
+        {menu.button(`folder-more-${props.folder}`, t(`「${name()}」的更多操作`, `More actions for “${name()}”`))}
       </View>
       <If when={folderExpanded(props.folder)}>
         <TreeBranch folder={props.folder} depth={props.depth + 1} onPicked={props.onPicked} focusSearch={props.focusSearch} />
@@ -223,7 +217,7 @@ function FolderRow(props: ListActions & { folder: string; depth: number }) {
 }
 
 function TreeBranch(props: ListActions & { folder: string; depth: number }) {
-  const folders = () => macFolders().filter((folder) => dirOf(folder) === (props.folder ? `${props.folder}/` : "")).sort((a, b) => a.localeCompare(b));
+  const folders = () => libraryFolders().filter((folder) => dirOf(folder) === (props.folder ? `${props.folder}/` : "")).sort((a, b) => a.localeCompare(b));
   return (
     <>
       <Each of={folders()} key={(path) => path}>
@@ -236,17 +230,39 @@ function TreeBranch(props: ListActions & { folder: string; depth: number }) {
   );
 }
 
-/** macOS 文件树：最上面一行是文库本身（不能折叠），下面是文件夹和文档。 */
+function folderMenu(target: LibraryMenuTarget) {
+  const open = signal(false);
+  const show = (anchor?: Point) => IS_MACOS ? void showNativeLibraryMenu(target, anchor) : open.set(true);
+  const button = (testID: string, label: string) => {
+    const trigger = () => (
+      <IconButton
+        testID={testID}
+        icon="ellipsis"
+        label={label}
+        compact
+        active={open()}
+        class={CAN_HOVER && !open() ? `${RIGHT_INSET} opacity-0 group-hover:opacity-100 focus-visible:opacity-100` : RIGHT_INSET}
+        onPress={IS_MACOS ? () => show() : undefined}
+      />
+    );
+    return IS_MACOS ? trigger() : (
+      <LibraryMenu target={target} trigger={trigger()} open={open()} onOpenChange={({ open: next }) => open.set(next)} />
+    );
+  };
+  return { show, button };
+}
+
+/** 文件树：最上面一行是文库本身（不能折叠），下面是文件夹和文档。 */
 export function LibraryTree(props: ListActions) {
-  const showMenu = (anchor?: Point) => showMacLibraryMenu({ folder: "", focusSearch: props.focusSearch }, anchor);
+  const menu = folderMenu({ folder: "", focusSearch: props.focusSearch });
   return (
     <>
       <View class="group flex-row items-center rounded-(--radius-sm) hover:bg-hover">
-        <View testID="library-root" onContextMenu={({ pagePosition }) => void showMenu(pagePosition)} style={indent(0)} class={TREE_ROW}>
+        <View testID="library-root" onContextMenu={({ pagePosition }) => menu.show(pagePosition)} style={indent(0)} class={TREE_ROW}>
           <Icon name="folder" size={14} color="muted-foreground" />
-          <Text style={{ numberOfLines: 1 }} class="min-w-0 shrink text-[13px] font-medium text-foreground">{LIBRARY_NAME}</Text>
+          <Text style={{ numberOfLines: 1 }} class="min-w-0 shrink text-[13px] font-medium text-foreground">{libraryName()}</Text>
         </View>
-        <IconButton testID="library-root-more" icon="ellipsis" label={t("文库的更多操作", "More library actions")} compact class={`${RIGHT_INSET} opacity-0 group-hover:opacity-100 focus-visible:opacity-100`} onPress={() => void showMenu()} />
+        {menu.button("library-root-more", t("文库的更多操作", "More library actions"))}
       </View>
       <TreeBranch folder="" depth={0} onPicked={props.onPicked} focusSearch={props.focusSearch} />
     </>

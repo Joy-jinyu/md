@@ -115,9 +115,14 @@ const isHostView = (h: unknown) =>
     : (h.kind === undefined || h.kind === "upload") && typeof h.url === "string" && typeof h.field === "string" && typeof h.urlPath === "string" && isStrings(h.headerNames));
 
 /** 每种请求的成功结果要长什么样；不合的当成看不懂的回复。没列的只要求是个对象。 */
+type LibraryActions = NonNullable<Result<"hello">["libraryActions"]>;
+
 const RESULT_SHAPE: Partial<Record<Op, (r: Obj) => boolean>> = {
-  hello: (r) => r.version === PROTOCOL_VERSION && typeof r.library === "string" && r.library !== "",
+  hello: (r) => r.version === PROTOCOL_VERSION && typeof r.library === "string" && r.library !== "" && (r.libraryActions === undefined ||
+    (isObj(r.libraryActions) && r.libraryActions.folders === true && typeof r.libraryActions.reveal === "boolean")),
   list: (r) => Array.isArray(r.docs) && r.docs.every((d) => isObj(d) && typeof d.path === "string" && typeof d.size === "number" && typeof d.mtimeMs === "number" && (d.head === undefined || typeof d.head === "string")),
+  listFolders: (r) => isStrings(r.folders),
+  filePath: (r) => typeof r.path === "string" && r.path !== "",
   read: (r) => typeof r.text === "string" && isVersion(r),
   write: isVersion,
   create: isVersion,
@@ -146,6 +151,7 @@ function readMessage(raw: unknown): ServerMessage | null {
 /** 一条连上并 hello 过的连接：发请求、按序号对回包。 */
 interface Session {
   library: string;
+  libraryActions?: LibraryActions;
   /** `ms`：这个请求最多等多久（默认 Timing.requestMs）。 */
   request<K extends Op>(op: K, params: Params<K>, ms?: number): Promise<Result<K>>;
   close(): void;
@@ -194,6 +200,7 @@ function handshakeError(code: number): Error {
 /** 一条连接：发请求、按序号对回包、每个请求限时；`open` 连上并 hello 完才交出去。 */
 class Channel implements Session {
   library = "";
+  libraryActions?: LibraryActions;
   private readonly pending = new Map<number, Waiting>();
   private next = 1;
   private live = true;
@@ -294,6 +301,7 @@ class Channel implements Session {
       const hello = await Promise.race([this.request("hello", { version: PROTOCOL_VERSION }), this.handshake]);
       this.ready = true;
       this.library = hello.library;
+      this.libraryActions = hello.libraryActions;
       return this;
     } catch (e) {
       this.abandon();
@@ -362,6 +370,11 @@ export interface GatewayBackend {
   /** 文库名（网关 hello 回的）。 */
   library(): string;
   link(): GatewayLink;
+  libraryActions(): LibraryActions | undefined;
+  listFolders(): Promise<string[]>;
+  createFolder(path: string): Promise<void>;
+  filePath(path: string, folder: boolean): Promise<string>;
+  reveal(path: string, folder: boolean): Promise<void>;
   /** 不用它了：断开，不再重连。 */
   close(): void;
 }
@@ -397,6 +410,7 @@ class Keeper {
   readonly watchers = new Set<(change: StoreChange) => void>();
   /** 每篇最近一次读到或写成的版本：网关推来的版本和它一样，就是自己刚写的，不用通知。 */
   readonly known: Known = new Map();
+  readonly libraryActions = signal<LibraryActions | undefined>(undefined);
   library = "";
   private session: Session | null = null;
   private readonly reconnected = new Set<() => void>();
@@ -422,6 +436,7 @@ class Keeper {
       return false;
     }
     this.library = this.session.library;
+    this.libraryActions.set(this.session.libraryActions);
     return true;
   }
 
@@ -495,6 +510,7 @@ class Keeper {
       return next.close();
     }
     this.session = next;
+    this.libraryActions.set(next.libraryActions);
     this.attempt = 0;
     this.link.set({ state: "connected" });
     for (const done of this.reconnected) done();
@@ -515,7 +531,17 @@ export async function openGateway(timeoutMs: number, connect: Connect = webSocke
     keeper.watchers.add(onChange);
     return () => keeper.watchers.delete(onChange);
   };
-  return { store, library: () => keeper.library, link: () => keeper.link(), close: () => keeper.close() };
+  return {
+    store,
+    library: () => keeper.library,
+    link: () => keeper.link(),
+    close: () => keeper.close(),
+    libraryActions: keeper.libraryActions,
+    listFolders: async () => (await keeper.call("listFolders", {})).folders,
+    createFolder: async (path) => { await keeper.call("createFolder", { path }); },
+    filePath: async (path, folder) => (await keeper.call("filePath", { path, folder })).path,
+    reveal: async (path, folder) => { await keeper.call("reveal", { path, folder }); },
+  };
 }
 
 type Call = <K extends Op>(op: K, params: Params<K>, ms?: number) => Promise<Result<K>>;

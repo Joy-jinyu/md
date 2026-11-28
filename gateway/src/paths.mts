@@ -3,8 +3,8 @@ import { dirname, join, posix, relative, sep } from "node:path";
 import { errno, GatewayError } from "./errors.mts";
 import { ASSET_DIR, IMAGE_TYPES } from "./protocol.ts";
 
-/** doc：文库里的 .md 文档；asset：某个 assets/ 目录下的图片。 */
-export type PathKind = "doc" | "asset";
+/** doc：文库里的 .md 文档；asset：某个 assets/ 目录下的图片；folder：普通文库目录。 */
+export type PathKind = "doc" | "asset" | "folder";
 
 const MAX_PATH_CHARS = 1024;
 
@@ -43,9 +43,11 @@ export function checkRelative(rel: unknown, kind: PathKind): string[] {
   if (kind === "doc") {
     if (extOf(name) !== "md") throw bad("文档必须是 .md");
     if (dirs.includes(ASSET_DIR)) throw bad(`文档不能放在 ${ASSET_DIR}/ 里`);
-  } else {
+  } else if (kind === "asset") {
     if (dirs[dirs.length - 1] !== ASSET_DIR) throw bad(`图片必须在 ${ASSET_DIR}/ 下`);
     if (!(extOf(name) in IMAGE_TYPES)) throw bad("不是认得的图片类型");
+  } else if (dirs.includes(ASSET_DIR) || foldName(name) === ASSET_DIR) {
+    throw bad(`不能操作 ${ASSET_DIR}/ 目录`);
   }
   return segs;
 }

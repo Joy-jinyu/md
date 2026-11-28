@@ -92,15 +92,16 @@ test("renaming changes the name shown for a document without a heading", async (
   await showDocuments(app);
   await app.press("id:doc-more-dc");
   await app.press("id:doc-rename");
-  await app.waitFor("id:rename");
+  await app.waitFor("id:rename-input");
+  await app.keyboard.press("end");
   await app.type("id:rename-input", " notes");
-  await app.press("id:rename-confirm");
+  await app.keyboard.press("enter");
   await app.waitFor("id:documents >> text:Gamma notes");
   expect(JSON.parse(app.storage()[metaKey("dc")] ?? "{}").name).toBe("Gamma notes");
   expect(app.storage()[bodyKey("dc")]).toBe(GAMMA);
 });
 
-test("a heading and a different file name are both identified in the document list and rename dialog", async () => {
+test("a heading stays separate from the name being edited in the library", async () => {
   const meta = JSON.parse((LIBRARY as Record<string, string>)[metaKey("da")]);
   const app = await openLibrary({ [metaKey("da")]: JSON.stringify({ ...meta, name: "Draft", title: "Alpha" }) });
   await app.waitFor("text:first doc");
@@ -108,8 +109,8 @@ test("a heading and a different file name are both identified in the document li
   await app.waitUntil(() => app.texts().some((t) => t.startsWith("文库名：Draft.md")));
   await app.press("id:doc-more-da");
   await app.press("id:doc-rename");
-  await app.waitFor("text:修改文库名");
-  expect(app.shows("label:新文库名")).toBe(true);
+  await app.waitFor("label:新文库名");
+  expect(app.value("id:rename-input")).toBe("Draft");
 });
 
 test("the version history of another document can be opened from its row", async () => {
@@ -131,7 +132,7 @@ test("deleting asks first; cancel keeps the document, confirming removes it with
   await app.press("id:delete-cancel");
   await app.waitUntil(() => !app.shows("id:delete-confirm"), { timeout: 3000 });
   expect(app.storage()[bodyKey("db")]).toBe(BETA);
-  // 那一行的操作还展开着
+  await app.press("id:doc-more-db");
   await app.press("id:doc-delete");
   await app.press("id:delete-now");
   await app.waitFor("text:已删除「Beta」。");
@@ -377,15 +378,15 @@ test("a search hit that only exists in the Markdown source opens the source view
   await app.waitFor("text:1 / 1");
 });
 
-test("renaming to a name another document has says so in the dialog and keeps the old name", async () => {
+test("renaming to a name another document has reports the error and keeps the old name", async () => {
   const app = await openLibrary();
   await showDocuments(app);
   await app.press("id:doc-more-dc");
   await app.press("id:doc-rename");
-  await app.waitFor("id:rename");
-  for (let i = 0; i < "Gamma".length; i++) await app.keyboard.press("backspace");
+  await app.waitFor("id:rename-input");
+  await app.clear("id:rename-input");
   await app.type("id:rename-input", "Alpha");
-  await app.press("id:rename-confirm");
+  await app.keyboard.press("enter");
   await app.waitFor("text:没能改名：已经有一篇叫「Alpha」的文档了，换一个名字");
   expect(JSON.parse(app.storage()[metaKey("dc")] ?? "{}").name).toBe("Gamma");
 });
@@ -400,15 +401,15 @@ test("on a narrow window Escape closes the sidebar that covers the text", async 
   await app.waitUntil(() => !app.shows("id:documents"), { timeout: 3000 });
 });
 
-test("on a narrow window Escape in a dialog opened from the sidebar closes only that dialog", async () => {
+test("on a narrow window Escape cancels inline rename and keeps the sidebar open", async () => {
   const app = await openLibrary({}, { width: 375, height: 760 });
   await app.waitFor("text:first doc");
   await showDocuments(app);
   await app.press("id:doc-more-db");
   await app.press("id:doc-rename");
-  await app.waitFor("id:rename");
+  await app.waitFor("id:rename-input");
   await app.keyboard.press("escape");
-  await app.waitUntil(() => !app.shows("id:rename"), { timeout: 3000 });
+  await app.waitUntil(() => !app.shows("id:rename-input"), { timeout: 3000 });
   expect(app.shows("id:documents")).toBe(true);
 });
 
@@ -467,11 +468,15 @@ test("a row's ⋯ shows only while the pointer is on that row or its actions are
   await app.wait(300);
   expect(shown("db")).toBe(1);
   expect(shown("da")).toBe(0);
+  const nextCard = app.layout("id:doc-dc");
   await app.press("id:doc-more-db");
   await app.hover("id:doc-dc");
   await app.wait(300);
   expect(shown("db")).toBe(1);
   expect(app.accessibility("id:doc-more-db")?.label).toBe("「Beta」的更多操作");
+  expect(app.layout("id:doc-dc")).toEqual(nextCard);
+  expect(app.shows("id:library-view-tree")).toBe(false);
+  expect(app.shows("id:library-copy-path")).toBe(false);
   // 「+」和「⋯」在同一条竖线上
   expect(app.layout("id:doc-more-db")?.x).toBe(app.layout("id:doc-new")?.x);
 });

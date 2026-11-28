@@ -1,90 +1,24 @@
-/** 文档面板「⋯」里的两个对话框：重命名、删除前确认。放在编辑页最外层，切文档时不跟着侧栏重建。 */
+/** 文档面板的删除确认、新建文件夹和文件简介。放在编辑页最外层，切文档时不跟着侧栏重建。 */
 import { type Phrase, phrase, t } from "../../i18n";
 import { effect, keymap, signal, Text, untracked, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { messageOf } from "../../doc/message";
-import { displayName, renameDocument } from "../../store/library";
-import { IS_MACOS } from "../../platform";
+import { displayName } from "../../store/library";
 import { Button } from "../../ui/button";
 import { returnFocusToEditor } from "../editor/ui-state";
-import { addFolder, fileInfo, newFolderParent } from "./mac-library";
+import { addFolder, fileInfo, newFolderParent } from "./library-menu";
 import { panel, timeLabel } from "./panel-state";
 import { requestLibrary } from "./requests";
 
 const FIELD = "h-8 rounded-(--radius-sm) border border-input bg-background px-2 text-[13px] text-foreground placeholder:text-faint focus:border-primary";
 
 /**
- * 重命名框开着时 Esc 关掉它：焦点在输入框里时，第一下 Esc 只让输入框失焦、对话框不关（2026-11-25 web host 实测），
+ * 对话框开着时 Esc 关掉它：焦点在输入框里时，第一下 Esc 只让输入框失焦、对话框不关（2026-11-25 web host 实测），
  * 走应用级 keymap 一下就关。同 FindBar、设置对话框的 EscapeCloses。
  */
 function EscapeCloses(props: { onEscape: () => void }) {
   keymap.bind("escape", props.onEscape, { when: "always" });
   return null;
-}
-
-function RenameDialog() {
-  const draft = signal("");
-  const problem = signal<Phrase>("");
-  effect(() => {
-    const doc = panel.renaming();
-    untracked(() => {
-      draft.set(doc?.name ?? "");
-      problem.set("");
-    });
-  });
-  const close = () => {
-    panel.renaming.set(null);
-    returnFocusToEditor();
-  };
-  const submit = async () => {
-    const doc = panel.renaming();
-    if (!doc) return;
-    if (draft().trim() === "") return problem.set(() => t("名字不能是空的", "Enter a name."));
-    try {
-      await renameDocument(doc.id, draft());
-      panel.expanded.set(null);
-      close();
-    } catch (e) {
-      console.error("rename failed", e);
-      problem.set(() => t(`没能改名：${messageOf(e)}`, `Could not rename: ${messageOf(e)}`));
-    }
-  };
-  return (
-    <Dialog
-      testID="rename"
-      open={panel.renaming() !== null && !IS_MACOS}
-      animation="fade"
-      accessibilityLabel={t("修改文库名", "Rename in library")}
-      closeOnEscape
-      closeOnBackdropPress
-      onOpenChange={({ open }) => !open && close()}
-      backdropClass="bg-scrim"
-      class="mx-auto mt-32 w-full max-w-[400px] px-4"
-    >
-      <EscapeCloses onEscape={close} />
-      <View class="gap-3 rounded-(--radius) border border-border bg-popover p-4">
-        <Text class="text-sm font-medium text-strong">{t("修改文库名", "Rename in library")}</Text>
-        <Text class="select-text text-xs leading-5 text-muted-foreground">{t("文库用这个名字保存。另存为优先用正文标题命名；没有标题时用文库名。", "The library saves the document under this name. Save As uses the document title when it exists and the library name otherwise.")}</Text>
-        <Input
-          testID="rename-input"
-          autoFocus
-          value={draft()}
-          onChange={({ value }) => draft.set(value)}
-          onSubmit={() => void submit()}
-          submitBehavior="submit"
-          accessibilityLabel={t("新文库名", "New library name")}
-          autoCapitalize="none"
-          autoCorrect={false}
-          class={FIELD}
-        />
-        <If when={problem()}>{(text) => <Text class="select-text text-xs text-destructive">{phrase(text())}</Text>}</If>
-        <View class="flex-row justify-end gap-1">
-          <Button testID="rename-cancel" label={t("取消", "Cancel")} onPress={close} />
-          <Button testID="rename-confirm" label={t("保存文库名", "Save library name")} variant="primary" onPress={() => void submit()} />
-        </View>
-      </View>
-    </Dialog>
-  );
 }
 
 function DeleteDialog() {
@@ -194,7 +128,6 @@ function FileInfoDialog() {
 export function DocDialogs() {
   return (
     <>
-      <RenameDialog />
       <DeleteDialog />
       <If when={newFolderParent() !== null}>
         <CreateFolderDialog parent={newFolderParent() ?? ""} />

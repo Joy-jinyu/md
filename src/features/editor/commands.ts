@@ -24,7 +24,7 @@ import { APPLE_KEYS, IN_BROWSER, IS_MACOS, PLAIN_PASTE_KEY, revealInFinder, SIGN
 import { currentDocId } from "../../store/library";
 import { syncConfigured } from "../../sync/config";
 import { requestFile } from "../files/requests";
-import { macLibraryView, setMacLibraryView } from "../library/mac-library";
+import { libraryView, setLibraryView, supportsFileTree } from "../library/library-menu";
 import { openSearch } from "../library/panel-state";
 import { say } from "../library/receipt";
 import { historyOpen, quickOpenOpen, requestLibrary } from "../library/requests";
@@ -259,13 +259,13 @@ function showSidebar(tab: SidebarTab) {
   if (!sidebarOn(tab)) toggleSidebar(tab);
 }
 
-const libraryViewOn = (mode: "articles" | "tree") => sidebarOn("docs") && macLibraryView() === mode;
+const libraryViewOn = (mode: "articles" | "tree") => sidebarOn("docs") && libraryView() === mode;
 
 /** macOS 文库的「文章」「文件树」：已经开在这一种就收起侧栏，否则打开文档页并换过去。 */
 function toggleLibraryView(mode: "articles" | "tree") {
   if (libraryViewOn(mode)) return toggleSidebar("docs");
   showSidebar("docs");
-  setMacLibraryView(mode);
+  setLibraryView(mode);
 }
 
 export type Appearance = "system" | "light" | "dark";
@@ -294,7 +294,7 @@ const VIEWS: AppCommand[] = [
   { id: "view.sidebar", get label() { return t("侧栏", "Sidebar"); }, keywords: ["sidebar", "cl"], group: "视图", act: () => toggleSidebar(), checked: () => sidebar.open() },
   { id: "view.outline", get label() { return t("大纲", "Outline"); }, keywords: ["outline", "dg"], group: "视图", key: "Mod-Shift-l", act: () => toggleSidebar("outline"), checked: () => sidebarOn("outline") },
   { id: "view.documents", get label() { return t("文档列表", "Document List"); }, keywords: ["documents", "files", "library", "wdlb"], group: "视图", act: () => toggleSidebar("docs"), checked: () => sidebarOn("docs") },
-  // Typora 的 Ctrl+Cmd+2 / 3；只有 macOS 应用有这两种视图，别处不给键（非苹果键位上 Ctrl 就是 Mod，会撞上标题 2 / 3）
+  // Typora 的 Ctrl+Cmd+2 / 3；只在 macOS 应用绑定（非苹果键位上 Ctrl 就是 Mod，会撞上标题 2 / 3）
   { id: "view.articles", get label() { return t("文章", "Articles"); }, keywords: ["articles", "wz"], group: "视图", key: IS_MACOS ? "Ctrl-Mod-2" : undefined, act: () => toggleLibraryView("articles"), checked: () => libraryViewOn("articles") },
   { id: "view.tree", get label() { return t("文件树", "File Tree"); }, keywords: ["file tree", "folders", "wjs"], group: "视图", key: IS_MACOS ? "Ctrl-Mod-3" : undefined, act: () => toggleLibraryView("tree"), checked: () => libraryViewOn("tree") },
   { id: "view.search", get label() { return t("搜索全部文档", "Search All Documents"); }, keywords: ["search", "ss", "qwss"], group: "视图", key: "Mod-Shift-f", act: () => { showSidebar("docs"); openSearch(); } },
@@ -409,7 +409,7 @@ export function available(c: AppCommand, ctx: CommandContext): boolean {
   // 没配置同步（没有 client id）时不给入口；设置页的「同步」页签留着，那里说明怎么配
   if (c.id === "file.sync") return syncConfigured(SIGN_IN_FLOW === "web");
   if (c.id === "file.newWindow" || c.id === "file.reveal") return IS_MACOS && currentDocId() !== null;
-  if (c.id === "view.articles" || c.id === "view.tree") return IS_MACOS;
+  if (c.id === "view.articles" || c.id === "view.tree") return supportsFileTree();
   if (c.id === "edit.pastePlain") return ctx.session !== null && ctx.pastePlain !== undefined;
   if (c.id in HELP_URLS) return HELP_URLS[c.id] !== "";
   if (NEEDS_RESIZABLE_IMAGE.has(c.id)) return ctx.session !== null && canResize(ctx.session);
