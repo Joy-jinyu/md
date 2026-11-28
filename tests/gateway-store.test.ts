@@ -90,6 +90,38 @@ test("while the gateway is gone saving fails with a clear reason; once it is bac
   expect((await store.write("a.md", "two\n", read?.version ?? "")).ok).toBe(true);
 });
 
+test("opening the page during a managed restart waits for the gateway instead of switching to browser storage", async () => {
+  const gw = fakeGateway({ "a.md": "saved on disk" });
+  let attempts = 0;
+  const connect: Connect = (url, events, giveUp) => {
+    attempts++;
+    if (attempts === 2) return Promise.reject(new Error("暂时没有网关在监听"));
+    gw.state.closeOnHello = attempts === 1 ? 1012 : null;
+    return gw.connect(url, events, giveUp);
+  };
+  const backend = await openGateway(600, connect);
+  expect(attempts).toBe(3);
+  expect((await backend?.store.read("a.md"))?.text).toBe("saved on disk");
+  backend?.close();
+});
+
+test("a save explicitly rejected during a managed restart is retried once on the new session", async () => {
+  const { gw, store, backend } = await connected({ "a.md": "before" });
+  const read = await store.read("a.md");
+  const heard: StoreChange[] = [];
+  store.watch?.((change) => heard.push(change));
+  gw.state.raw.write = JSON.stringify({ type: "reply", id: "$id", ok: false, error: { code: "restarting", message: "重启中" } }).replace('"$id"', "$id");
+  const saving = store.write("a.md", "after", read?.version ?? "");
+  await sleep(20);
+  expect(gw.docs.get("a.md")).toBe("before");
+  delete gw.state.raw.write;
+  gw.drop(1012);
+  expect((await saving).ok).toBe(true);
+  expect(gw.docs.get("a.md")).toBe("after");
+  expect(heard).toEqual([{ ids: [], all: true }]);
+  backend.close();
+});
+
 test("without a gateway the probe gives up at once and the browser storage stays in use", async () => {
   const gw = fakeGateway({});
   gw.state.up = false;

@@ -9,7 +9,7 @@ import { parseImageHost, readImageHost, uploadImage, viewOf, writeImageHost } fr
 import type { Library } from "./library.mts";
 import { TRASH_COMMAND, trashArguments } from "./macos.ts";
 import {
-  CLOSE_BUSY, CLOSE_NO_HELLO, CLOSE_ORIGIN, CLOSE_VERSION, HELLO_TIMEOUT_MS, LISTEN_HOST, MAX_ASSET_BYTES, MAX_MESSAGE_BYTES,
+  CLOSE_BUSY, CLOSE_NO_HELLO, CLOSE_ORIGIN, CLOSE_RESTARTING, CLOSE_VERSION, HELLO_TIMEOUT_MS, LISTEN_HOST, MAX_ASSET_BYTES, MAX_MESSAGE_BYTES,
   PROTOCOL_VERSION, type ErrorBody, type Op, type RequestMap, type ServerMessage,
 } from "./protocol.ts";
 import { defaultTransferDeps, downloadImage, type TransferDeps } from "./transfer.mts";
@@ -28,8 +28,9 @@ export type GatewayOptions = {
   configPath?: string;
   /** 往图床发请求用的 fetch（测试换掉）。 */
   uploadFetch?: typeof fetch;
-  /** 连着（已握手）的页面数变了时调。 */
-  onClients?: (count: number) => void;
+  /** 已安装的后台网关启动时的版本，以及页面握手时的更新检查。 */
+  buildVersion?: string;
+  onHello?: () => void;
 };
 
 /** 防止一个页面（或本机别的程序）把网关拖垮的上限。 */
@@ -50,7 +51,7 @@ const MAX_ASSET_BASE64 = Math.ceil(MAX_ASSET_BYTES / 3) * 4;
 const CAN_REVEAL = process.platform === "darwin";
 const exec = promisify(execFile);
 
-export type Gateway = { port: number; close: () => Promise<void> };
+export type Gateway = { port: number; close: () => Promise<void>; restartForUpdate: () => Promise<void> };
 
 type Msg = Record<string, unknown>;
 type Handler = (m: Msg) => Promise<unknown>;
@@ -161,10 +162,17 @@ function clean(s: string | undefined): string {
 }
 
 /** 一条连接：先 hello（限时），之后按 op 分派；每个请求回一个同 id 的 reply。 */
-function serveConnection(ws: WebSocket, lib: Library, table: ReturnType<typeof handlers>, helloTimeoutMs: number, onReady: () => void, log: (s: string) => void) {
+function serveConnection(ws: WebSocket, table: ReturnType<typeof handlers>, options: {
+  hello: RequestMap["hello"]["result"];
+  helloTimeoutMs: number;
+  onReady: () => void;
+  canHandle: () => boolean;
+  pending: Set<Promise<void>>;
+  log: (message: string) => void;
+}) {
   let ready = false;
   const fail = (id: number, error: ErrorBody) => send(ws, { type: "reply", id, ok: false, error });
-  const helloTimer = setTimeout(() => ws.close(CLOSE_NO_HELLO, "hello timeout"), helloTimeoutMs);
+  const helloTimer = setTimeout(() => ws.close(CLOSE_NO_HELLO, "hello timeout"), options.helloTimeoutMs);
   ws.on("close", () => clearTimeout(helloTimer));
   ws.on("message", (data, isBinary) => {
     const req = isBinary ? null : parse(data);
@@ -176,24 +184,24 @@ function serveConnection(ws: WebSocket, lib: Library, table: ReturnType<typeof h
       }
       ready = true;
       clearTimeout(helloTimer);
-      onReady();
-      const result: RequestMap["hello"]["result"] = {
-        version: PROTOCOL_VERSION, library: lib.name, libraryActions: { folders: true, reveal: CAN_REVEAL, trashFolder: CAN_REVEAL },
-      };
-      return send(ws, { type: "reply", id: req.id, ok: true, result });
+      if (!options.canHandle()) return ws.close(CLOSE_RESTARTING, "gateway updating");
+      send(ws, { type: "reply", id: req.id, ok: true, result: options.hello });
+      return options.onReady();
     }
     if (!req) return fail(-1, { code: "bad-request", message: "消息不是带 id 和 op 的 JSON" });
+    if (!options.canHandle()) return fail(req.id, { code: "restarting", message: "网关正在切换到新版" });
     const handler = Object.hasOwn(table, req.op) ? table[req.op as keyof typeof table] : undefined;
     if (!handler) return fail(req.id, { code: "bad-request", message: `不认识的 op：${req.op}` });
     // 参数检查会同步抛错，包一层才能一样回成错误
-    Promise.resolve(req.msg).then(handler).then(
+    const pending = Promise.resolve(req.msg).then(handler).then(
       (result) => send(ws, { type: "reply", id: req.id, ok: true, result } as ServerMessage),
       (e: unknown) => {
         if (e instanceof GatewayError) return fail(req.id, { code: e.code, message: e.message, ...(e.version ? { version: e.version } : {}) });
-        log(`${req.op} 出错：${describeError(e)}`);
+        options.log(`${req.op} 出错：${describeError(e)}`);
         fail(req.id, { code: "internal", message: "网关内部错误" });
       },
-    );
+    ).finally(() => options.pending.delete(pending));
+    options.pending.add(pending);
   });
 }
 
@@ -205,6 +213,13 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
   const http = createServer((_req, res) => res.writeHead(404).end());
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES });
   const live = new Set<WebSocket>();
+  const pending = new Set<Promise<void>>();
+  const hello: RequestMap["hello"]["result"] = {
+    version: PROTOCOL_VERSION, library: opts.library.name, buildVersion: opts.buildVersion,
+    libraryActions: { folders: true, reveal: CAN_REVEAL, trashFolder: CAN_REVEAL },
+  };
+  let draining = false;
+  let closing: Promise<void> | undefined;
   let port = opts.port;
 
   const refuse = (socket: Duplex, status: string) =>
@@ -226,18 +241,24 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
       log(`拒绝 Origin：${clean(req.headers.origin)}`);
       return upgrade(req, socket, head, (ws) => ws.close(CLOSE_ORIGIN, "origin not allowed"));
     }
+    if (draining) return upgrade(req, socket, head, (ws) => ws.close(CLOSE_RESTARTING, "gateway updating"));
     if (wss.clients.size >= limits.maxConnections) {
       log(`拒绝 WebSocket：已有 ${wss.clients.size} 条连接`);
       return upgrade(req, socket, head, (ws) => ws.close(CLOSE_BUSY, "too many connections"));
     }
     upgrade(req, socket, head, (ws) => {
-      serveConnection(ws, opts.library, table, limits.helloTimeoutMs, () => {
-        live.add(ws);
-        opts.onClients?.(live.size);
-      }, log);
-      ws.on("close", () => {
-        if (live.delete(ws)) opts.onClients?.(live.size);
+      serveConnection(ws, table, {
+        hello,
+        helloTimeoutMs: limits.helloTimeoutMs,
+        onReady: () => {
+          live.add(ws);
+          opts.onHello?.();
+        },
+        canHandle: () => !draining,
+        pending,
+        log,
       });
+      ws.on("close", () => live.delete(ws));
     });
   });
 
@@ -255,13 +276,25 @@ export async function startGateway(opts: GatewayOptions): Promise<Gateway> {
   });
   const addr = http.address();
   port = typeof addr === "object" && addr ? addr.port : opts.port;
+  const shutdown = async (updating: boolean) => {
+    draining = true;
+    if (updating) await Promise.allSettled(pending);
+    stopWatch();
+    const stoppedHttp = new Promise<void>((resolve) => http.close(() => resolve()));
+    for (const ws of wss.clients) {
+      if (updating) ws.close(CLOSE_RESTARTING, "gateway updating");
+      else ws.terminate();
+    }
+    const timeout = setTimeout(() => {
+      for (const ws of wss.clients) ws.terminate();
+    }, 1000);
+    await new Promise<void>((resolve) => wss.close(() => resolve()));
+    clearTimeout(timeout);
+    await stoppedHttp;
+  };
   return {
     port,
-    close: async () => {
-      stopWatch();
-      for (const ws of wss.clients) ws.terminate();
-      await new Promise<void>((res) => wss.close(() => res()));
-      await new Promise<void>((res) => http.close(() => res()));
-    },
+    close: () => (closing ??= shutdown(false)),
+    restartForUpdate: () => (closing ??= shutdown(true)),
   };
 }
