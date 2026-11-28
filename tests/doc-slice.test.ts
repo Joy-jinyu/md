@@ -5,8 +5,7 @@ import { FULL_SYNTAX } from "./fixtures/full-syntax";
 import { longDoc, looseList, SAMPLES, sectionDoc } from "./fixtures/samples";
 
 /** 切片拼回去必须正好是原文 */
-function rejoin(src: string): string {
-  const p = parseMarkdown(src);
+function rejoin(p: ReturnType<typeof parseMarkdown>): string {
   const body = p.lead + p.slices.map((s) => s.text + s.sep).join("");
   return (p.bom ? "﻿" : "") + (p.crlf ? body.replace(/\n/g, "\r\n") : body);
 }
@@ -37,7 +36,7 @@ for (const [name, want] of Object.entries(EXPECTED)) {
   test(`切片：${name}`, () => {
     const src = SAMPLES[name];
     const p = parseMarkdown(src);
-    expect(rejoin(src)).toBe(src);
+    expect(rejoin(p)).toBe(src);
     expect(p.degraded).toBe(want.degraded === true);
     expect(p.slices.length).toBe(want.slices);
     expect(p.slices.flatMap((s, i) => (s.kind === "raw" ? [i] : []))).toEqual(want.raw);
@@ -46,7 +45,7 @@ for (const [name, want] of Object.entries(EXPECTED)) {
 
 test("切片：语法全集不退化，拼回等于原文，<details> 整块原样", () => {
   const p = parseMarkdown(FULL_SYNTAX);
-  expect(rejoin(FULL_SYNTAX)).toBe(FULL_SYNTAX);
+  expect(rejoin(p)).toBe(FULL_SYNTAX);
   expect(p.degraded).toBe(false);
   const details = p.slices.find((s) => s.text.startsWith("<details>"));
   expect(details?.kind).toBe("raw");
@@ -78,19 +77,21 @@ test("切片：15 万字符 / 7500 块，解析 + 切片 ≤ 1200ms（三次取�
   const blocks = p.slices.reduce((n, s) => n + (s.kind === "raw" ? 1 : s.blocks.length), 0);
   console.log(`TIMING sections-2500 chars=${src.length} blocks=${blocks} slices=${p.slices.length} parse+slice=${JSON.stringify(runs)}ms`);
   expect(p.degraded).toBe(false);
-  expect(rejoin(src)).toBe(src);
+  expect(rejoin(p)).toBe(src);
   expect(Math.min(...runs)).toBeLessThanOrEqual(1200);
 });
 
-test("切片：约 1 万行的真实感长文不退化", () => {
+test("切片：约 1 万行的真实感长文不退化", async () => {
   const src = longDoc(600);
   const t = Date.now();
   const p = parseMarkdown(src);
   const parseMs = Date.now() - t;
+  // 解析和加载各用一轮 JS 执行预算，避免 CI 上两次连续执行被中断。
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
   const t2 = Date.now();
   loadMarkdown(src);
   const loadMs = Date.now() - t2;
   console.log(`TIMING long-doc lines=${src.split("\n").length} chars=${src.length} slices=${p.slices.length} parse+slice=${parseMs}ms load(parse+slice+toDoc)=${loadMs}ms`);
   expect(p.degraded).toBe(false);
-  expect(rejoin(src)).toBe(src);
+  expect(rejoin(p)).toBe(src);
 });
