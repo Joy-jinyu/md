@@ -49,7 +49,7 @@ function DeleteDialog() {
               <Button
                 testID="delete-now"
                 label={t("删除这篇", "Delete document")}
-                variant="primary"
+                variant="danger"
                 onPress={() => {
                   requestLibrary({ kind: "remove", id: doc().id });
                   panel.expanded.set(null);

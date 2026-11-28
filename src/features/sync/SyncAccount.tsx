@@ -31,7 +31,7 @@ export const credentialNote = () => credential() + t("退出登录不会撤销 G
 export function SyncExplain() {
   return (
     <View class="gap-1">
-      <Text testID="sync-explain" class="select-text text-xs leading-5 text-muted-foreground">{t("同步只上传文档正文（Markdown 文字）：一篇一个私密 Gist，不公开列出，但拿到链接的人能看。图片不同步（Gist 的接口只收文字），正文里的图片地址照原样上传；版本历史和设置不上传。同步要手动点「立即同步」。", "Sync uploads only the Markdown text, one secret Gist per document. Secret Gists are not listed publicly, but anyone with the link can read them. Image links are uploaded as written; image files, version history, and settings stay on this device. Select “Sync now” to sync.")}</Text>
+      <Text testID="sync-explain" class="select-text text-xs leading-5 text-muted-foreground">{t("同步只上传文档正文（Markdown 文字）：一篇一个私密 Gist，不公开列出，但拿到链接的人能看。图片不同步（Gist 的接口只收文字），正文里的图片地址照原样上传；版本历史和设置不上传。登录以后下面会出现「立即同步」，点了才同步。", "Sync uploads only the Markdown text, one secret Gist per document. Secret Gists are not listed publicly, but anyone with the link can read them. Image links are uploaded as written; image files, version history, and settings stay on this device. After you sign in, a “Sync now” button appears below. Sync runs only when you select it.")}</Text>
       <Text testID="sync-credential" class="select-text text-xs leading-5 text-muted-foreground">
         {credentialNote()}
       </Text>

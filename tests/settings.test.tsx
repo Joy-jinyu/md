@@ -260,15 +260,16 @@ test("on a narrow window the categories slide over the content as a drawer, like
   expect(app.shows("text:hello")).toBe(true);
 });
 
-test("the macOS app has no gateway category, and its image host category says only the web version can use one", async () => {
+test("the macOS app lists neither the gateway nor the image host category, both of which need the web version", async () => {
   const disk = memoryFs({ "Alpha.md": "hello\n" });
   const app = await open("../App.tsx", { platform: "macos", width: 1280, height: 860, modules: disk.modules });
   await app.waitFor("text:hello");
   await app.keyboard.press("mod+,");
   await app.waitFor("id:settings");
+  expect(app.shows("id:settings-tab-sync")).toBe(true);
   expect(app.shows("id:settings-tab-gateway")).toBe(false);
-  await app.press("id:settings-tab-image-host");
-  await app.waitFor("text:只有网页版能连本机网关。");
+  expect(app.shows("id:settings-tab-image-host")).toBe(false);
+  expect(app.shows("text:图床")).toBe(false);
 });
 
 test("connected to the gateway, its category shows the connection and the image host category shows the image host", async () => {

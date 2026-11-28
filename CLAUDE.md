@@ -31,7 +31,7 @@ Local store  Feature code accesses the library through the DocumentStore interfa
              Open / Save As: Import from a system picker as a new library document. On export, the browser
              downloads the file and macOS writes it to Downloads. nsh has no save dialog as of v0.7.0
              (checked .nsh/types/ on 2026-11-25).
-Sync         GitHub REST API (fetch), one private Gist per document.
+Sync         GitHub REST API (fetch), one secret Gist per document.
 Sign-in      Web: Browser OAuth. The site's own Worker exchanges the code for a token at same-origin /token and keeps the client secret off the frontend.
              macOS: OAuth Device Flow, which requires no client secret.
 Config       Deployment values live outside the repository: PAIRDOWN_SITE (site origin), PAIRDOWN_GITHUB_CLIENT_ID,
@@ -53,7 +53,7 @@ CI           GitHub Actions installs nsh v0.7.0 and Node 24, runs make verify (t
              PAIRDOWN_SITE, PAIRDOWN_GITHUB_CLIENT_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
 ```
 
-<!-- [inferred] Gist was chosen because one private Gist per document is the simplest option and requires no user-created repository. Update this file and src/sync/ if switching to repository storage. -->
+<!-- [inferred] Gist was chosen because one secret Gist per document is the simplest option and requires no user-created repository. Update this file and src/sync/ if switching to repository storage. -->
 <!-- [inferred] Native macOS fetch is not subject to CORS, so Device Flow can call github.com directly. Verify when P2 starts. The github.com token endpoint lacks CORS support for the web app, so the web app must use the Worker. -->
 <!-- Web “Save As” runs directly in the web host page and can create download links with document, without host.js. Verified on 2026-11-24. See src/platform/web/download.ts. -->
 
@@ -165,7 +165,7 @@ See plan §6 for remaining S0 items.
 | Capability | MVP | Full release |
 |------|---------|--------|
 | Local storage | macOS uses .md files in ~/Documents/Pairdown. Web uses .md files in the local gateway library when installed, or IndexedDB with a 5 MB Storage fallback. Version history stays in the browser or local app storage. See the images row for image storage. | Choose a library folder on macOS |
-| Sync | Manual “同步,” one private Gist per document. Conflicts and deletions on either side prompt the user. First uploads require confirmation from a list. Images do not sync. The OAuth App and Worker are configured and active in production. | Automatic sync and paragraph-level merges |
+| Sync | Manual “同步,” one secret Gist per document. Conflicts and deletions on either side prompt the user. First uploads require confirmation from a list. Images do not sync. The OAuth App and Worker are configured and active in production. | Automatic sync and paragraph-level merges |
 | Images | Images pasted or selected through a picker, or dropped on macOS are stored in the library (in an adjacent `assets/` directory for file backends or IndexedDB for browser storage), with relative paths in the document. Width and alignment changes use `<img>`. Remote images display directly, with a placeholder on failure, and can be copied locally when connected to the gateway. When the gateway is connected and an image host is configured (custom upload endpoint or GitHub repository, both uploaded through the gateway; see “图床” in gateway/README.md), new images are uploaded directly and their URLs are written to the document. If no host is configured, the app asks once when inserting an image. | Batch upload of existing local images (`transfer` still returns `not-supported` for uploads), and image hosting without a gateway |
 | Import / export | Open .md files by importing them as new library documents, or edit in place when already in the macOS library. Save as .md, or export HTML with inline images for documents with at most 20,000 lines and 1 million characters. | PDF was deferred pending confirmation |
 | Formulas | Typeset with TextView. Reading as plain text causes the built-in serializer to escape `_` and `\\` incorrectly, as observed in testing. | — |
