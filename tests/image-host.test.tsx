@@ -100,6 +100,8 @@ test("choosing not to use an image host stores locally and stops asking; the set
   await markdownMatching(app, /assets\//);
   expect(JSON.parse(app.storage()[SETTINGS_KEY] ?? "{}").skipImageHost).toBe(true);
   await app.paste("label:正文", { files: [ICON] });
+  // 正文用对象替换字符表示行内图片，等两张都已插入再复制 Markdown。
+  await app.waitFor("text:body\uFFFC\uFFFC");
   expect(await markdownMatching(app, /\.png\)!\[\]/)).toBe("# A\n\nbody![](assets/img1.png)![](assets/img1.png)\n");
   expect(app.shows("id:image-host-ask")).toBe(false);
   await openStorageSettings(app);
