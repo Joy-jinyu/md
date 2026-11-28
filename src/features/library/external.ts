@@ -2,6 +2,7 @@
  * 存储那边来的变化：网关推来的文件改动、和网关断开 / 重连。
  * 开着的这篇被外面改了走和回焦时同一套比对（store/document.ts 的 checkExternal）：这里没改过直接载入，改过出冲突条。
  */
+import { log } from "../../log";
 import { t } from "../../i18n";
 import { backendLabel, beginSwitch, documentStore, gatewayLink, gatewayRefusal, probeGatewayAgain, useGateway } from "../../store/backend";
 import { checkExternal, closeDocument, flush, followRename } from "../../store/document";
@@ -29,14 +30,14 @@ export function followStoreChanges(reload: () => void) {
   documentStore.watch?.((change) => {
     void followIfRenamed(change)
       .then(async () => {
-        await refreshLibrary().catch((e: unknown) => console.warn("library not refreshed", e));
+        await refreshLibrary().catch((e: unknown) => log.warn("library not refreshed", e));
         const id = currentDocId();
         if (!id || (!change.all && !change.ids.includes(id))) return;
         const r = await checkExternal();
         if (r === "reload") reload();
         else if (r === "same") await flush();
       })
-      .catch((e: unknown) => console.warn("external change not checked", e));
+      .catch((e: unknown) => log.warn("external change not checked", e));
   });
 }
 

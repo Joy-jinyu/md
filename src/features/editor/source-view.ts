@@ -1,4 +1,5 @@
 /** 所见即所得文档的源码视图（Cmd+Alt+/）：同一个会话，切过去是把它写成 Markdown，切回来是把改过的 Markdown 读回去。 */
+import { log } from "../../log";
 import { signal } from "nsh";
 import { chain, type EditorRef, scrollIntoView, setTextSelection } from "nsh/base";
 import { type Phrase, t } from "../../i18n";
@@ -51,7 +52,7 @@ export function createSourceView(doc: RichOpened, find: SourceFind, tooBig: (mar
     try {
       doc.load(markdown);
     } catch (e) {
-      console.error("load from source failed", e);
+      log.error("load from source failed", e);
       notice.set(() => t(`这份源码没能读进所见即所得（${messageOf(e)}），先留在源码视图，内容没有丢。`, `Could not open in rich-text mode (${messageOf(e)}). Your content is still in source view.`));
       return false;
     }

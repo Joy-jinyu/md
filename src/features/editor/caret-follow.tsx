@@ -4,6 +4,7 @@
  * 做法：在 contentLayer 里放一个看不见的方块，盖在光标的位置上，再让它 `reveal`——contentLayer 在编辑器滚动的那个盒子里，
  * reveal 会把编辑器的滚动挪到让这个方块居中（或露出）的位置（S0 第 11 项，2026-11-25 web host 实测）。
  */
+import { log } from "../../log";
 import { cleanup, type MouseEvent as PointerEvent, signal, View, type ViewRef, windowSize } from "nsh";
 import type { RichEditorSession } from "nsh/base";
 import { type Rect, selectionRange } from "./selection";
@@ -44,7 +45,7 @@ function createPointer(session: RichEditorSession) {
       const r = session.pageCoordsAtPos(head) as Rect | null;
       return !!r && Math.abs(r.y + r.height / 2 - at.y) < r.height / 2;
     } catch (e) {
-      console.warn("pointer position unavailable", e);
+      log.warn("pointer position unavailable", e);
       return false;
     }
   };
@@ -96,7 +97,7 @@ export function createCaretFollow(session: RichEditorSession, reached: () => voi
       if (type === "node") return (session.nodeRect(head) ?? session.coordsAtPos(head)) as Rect | null;
       return session.coordsAtPos(head) as Rect | null;
     } catch (e) {
-      console.warn("caret position unavailable", e);
+      log.warn("caret position unavailable", e);
       return null;
     }
   };
@@ -105,7 +106,7 @@ export function createCaretFollow(session: RichEditorSession, reached: () => voi
     try {
       return session.posAtCoords({ x: PROBE_X, y });
     } catch (e) {
-      console.warn("position at point unavailable", e);
+      log.warn("position at point unavailable", e);
       return null;
     }
   };
@@ -124,7 +125,7 @@ export function createCaretFollow(session: RichEditorSession, reached: () => voi
       const r = session.pageCoordsAtPos(selectionRange(session).head) as Rect | null;
       return !!r && r.y >= SIGHT_TOP && r.y + r.height <= windowSize().height - SIGHT_BOTTOM;
     } catch (e) {
-      console.warn("caret page position unavailable", e);
+      log.warn("caret page position unavailable", e);
       return false;
     }
   };

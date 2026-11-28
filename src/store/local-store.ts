@@ -3,6 +3,7 @@
  * 版本放在说明里，每写一次加一；写之前先比对，对不上就不写（另一个标签页改过）。
  * 写完在 Storage 里记一笔哪篇变了（`CHANGED_KEY`），别的标签页不用等回到窗口就能跟上（`watch`）。
  */
+import { log } from "../log";
 import { t } from "../i18n";
 import { Storage } from "nsh";
 import { headOf } from "../doc/excerpt";
@@ -42,7 +43,7 @@ export function changedDocs(key: string | null | undefined, value: string | null
 }
 
 const announce = (id: string) => {
-  Storage.setItem(CHANGED_KEY, `${id} ${Date.now()}`).catch((e: unknown) => console.warn("change not announced to other tabs", e));
+  Storage.setItem(CHANGED_KEY, `${id} ${Date.now()}`).catch((e: unknown) => log.warn("change not announced to other tabs", e));
 };
 
 export const bodyKey = (id: string) => `md.${id}`;
@@ -63,7 +64,7 @@ function parseMeta(id: string, raw: unknown): DocMeta | null {
     const meta: DocMeta = { id, name: m.name, title: typeof m.title === "string" ? m.title : "", updatedAt: typeof m.updatedAt === "number" ? m.updatedAt : 0, version: m.version, size: typeof m.size === "number" ? m.size : 0 };
     return typeof m.head === "string" ? { ...meta, head: m.head } : meta;
   } catch (e) {
-    console.warn("document meta unreadable", id, e);
+    log.warn("document meta unreadable", id, e);
     return null;
   }
 }
@@ -144,7 +145,7 @@ function historyTexts(raw: unknown): string[] | null {
     if (!Array.isArray(list) || !list.every((s) => typeof s?.text === "string")) return null;
     return list.map((s: { text: string }) => s.text);
   } catch (e) {
-    console.warn("history unreadable, images kept", e);
+    log.warn("history unreadable, images kept", e);
     return null;
   }
 }
@@ -178,7 +179,7 @@ async function putAssetBytes(kv: Kv, key: string, bytes: Uint8Array) {
     await kv.update([key], ([there]) => ({ puts: there === null ? { ...at, [key]: bytes } : at, result: undefined }));
   } catch (e) {
     if (!isQuotaError(e)) throw e;
-    console.warn("image not stored: storage full", e);
+    log.warn("image not stored: storage full", e);
     throw new AssetRejected(t("浏览器存储满了，图片没存进去。删掉用不着的文档（它的图片会一起删掉），或者连上本机网关把文档存成文件", "Browser storage is full, so the image was not saved. Delete unused documents and their images, or connect to the local gateway to save documents as files."));
   }
 }
@@ -209,7 +210,7 @@ export function createLocalStore(open: () => Promise<Kv> = localKv): DocumentSto
     moving ??= moveStorageDocs(kv).catch((e: unknown) => {
       // 这次没搬成：那几篇这次看不见，下次读写再搬
       moving = null;
-      console.error("documents in Storage not moved into IndexedDB", e);
+      log.error("documents in Storage not moved into IndexedDB", e);
     });
     await moving;
     return kv;

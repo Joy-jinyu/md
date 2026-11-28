@@ -3,6 +3,7 @@
  * 浏览器里页面卸载时 IndexedDB 的写入不提交（2026-11-25 实测：打字后 800ms 内刷新，字就丢了）；Storage 的写入在调用时就落进 localStorage 了（同日实测）。
  * 正常写成以后 document.ts 调 `dropStash` 删掉；并回去成了也删掉，没成的留着下次再试。
  */
+import { log } from "../log";
 import { type Phrase, t } from "../i18n";
 import { signal, Storage } from "nsh";
 import { backendTag, docsShareStorage, documentStore } from "./backend";
@@ -43,7 +44,7 @@ export const stashesElsewhere = () => elsewhere();
 export function writeStash(stash: Stash): boolean {
   const key = stashKey(stash.id);
   const payload = JSON.stringify({ ...stash, backend: backendTag() });
-  Storage.setItem(key, payload).catch((e: unknown) => console.warn("unsaved text not stashed", e));
+  Storage.setItem(key, payload).catch((e: unknown) => log.warn("unsaved text not stashed", e));
   stashed.set(stash.id, key);
   return !docsShareStorage() && key.length + payload.length <= STASH_MAX_CHARS;
 }
@@ -53,7 +54,7 @@ export function dropStash(id: string) {
   const key = stashed.get(id);
   if (key === undefined) return;
   stashed.delete(id);
-  Storage.removeItem(key).catch((e: unknown) => console.warn("stash not removed", e));
+  Storage.removeItem(key).catch((e: unknown) => log.warn("stash not removed", e));
 }
 
 function parseStash(raw: string | null): Stash | null {
@@ -63,7 +64,7 @@ function parseStash(raw: string | null): Stash | null {
     const base = typeof s.base === "number" || typeof s.base === "string" ? s.base : null;
     if (typeof s.id === "string" && base !== null && typeof s.text === "string") return { id: s.id, base, text: s.text, backend: typeof s.backend === "string" ? s.backend : LOCAL_TAG };
   } catch (e) {
-    console.warn("stash unreadable", e);
+    log.warn("stash unreadable", e);
   }
   return null;
 }
@@ -100,7 +101,7 @@ export async function recoverUnsaved(): Promise<Recovered | null> {
     keys = (await Storage.keys()).filter((k) => k.startsWith(STASH_PREFIX));
   } catch (e) {
     // 读不了应急键不该挡住打开文档：留着下次再试
-    console.error("stashes unreadable", e);
+    log.error("stashes unreadable", e);
     return null;
   }
   let note: Recovered | null = null;
@@ -116,7 +117,7 @@ export async function recoverUnsaved(): Promise<Recovered | null> {
       if (stash) note = (await mergeBack(stash)) ?? note;
       await Storage.removeItem(key);
     } catch (e) {
-      console.error("unsaved text not recovered", key, e);
+      log.error("unsaved text not recovered", key, e);
       note = { text: () => t(`上次关闭前有一段修改没存上，这次没能补回去（${e instanceof Error ? e.message : String(e)}），下次打开时再试。`, `Could not recover edits from the previous session (${e instanceof Error ? e.message : String(e)}). Pairdown will try again the next time it starts.`), tone: "warn" };
     }
   }

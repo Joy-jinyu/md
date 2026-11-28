@@ -2,6 +2,7 @@
  * 接文档库的请求（打开、新建、导入、删除、恢复旧版本、处理在别处删掉的这篇）。换一篇之前先把当前这篇写完；写不进去就不换，说明原因。
  * `show(id, find)` 由编辑页给：读出那一篇、重建编辑器；读不到（已经不在了）返回 false。
  */
+import { log } from "../../log";
 import { type Phrase, t } from "../../i18n";
 import { dirOf } from "../../doc/file-name";
 import { messageOf } from "../../doc/message";
@@ -80,7 +81,7 @@ export function createLibraryActions(show: Show) {
       await go(meta.id, from);
       if (name) say(note ?? (() => t(`已打开「${name}」，存成了文档库里的一篇新文档。`, `Opened “${name}” as a new document in the library.`)), "info");
     } catch (e) {
-      console.error("create document failed", e);
+      log.error("create document failed", e);
       say(() => t(`没能${name ? `打开「${name}」` : "新建文档"}：${messageOf(e)}`, `${name ? `Could not open “${name}”` : "Could not create a document"}: ${messageOf(e)}`), "warn");
       if (from) await show(from);
     }
@@ -109,7 +110,7 @@ export function createLibraryActions(show: Show) {
     try {
       await removeDocument(id);
     } catch (e) {
-      console.error("remove document failed", e);
+      log.error("remove document failed", e);
       say(() => t(`没能删除「${name()}」：${messageOf(e)}`, `Could not delete “${name()}”: ${messageOf(e)}`), "warn");
       resume?.();
       return;
@@ -168,7 +169,7 @@ export function createLibraryActions(show: Show) {
     try {
       meta = await createDocument(latestDocument(), openDocName() || undefined);
     } catch (e) {
-      console.error("rescue document failed", e);
+      log.error("rescue document failed", e);
       return say(() => t(`没能存成新文档：${messageOf(e)}。内容还在这里，可以先用「另存为」存成文件。`, `Could not save a new document: ${messageOf(e)}. Your content is still here. Use Save As to keep a file copy.`), "warn");
     }
     discardDocument();
@@ -224,7 +225,7 @@ export function createLibraryActions(show: Show) {
       }
     };
     return run().catch((e: unknown) => {
-      console.error("library request failed", request.kind, e);
+      log.error("library request failed", request.kind, e);
       say(() => t(`出错了：${messageOf(e)}`, `Something went wrong: ${messageOf(e)}`), "warn");
     });
   };

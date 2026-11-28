@@ -3,6 +3,7 @@
  * 动手前先确认登录的还是列出这些事的那个账号（`sameAccount`）。
  * 每样做完说一句回执；出错时那件事留着，回执写原因。
  */
+import { log } from "../../log";
 import { type Phrase, phrase, t } from "../../i18n";
 import { signal } from "nsh";
 import { messageOf } from "../../doc/message";
@@ -30,7 +31,7 @@ async function guarded(key: string, job: () => Promise<void>) {
   try {
     await job();
   } catch (e) {
-    console.warn("sync choice failed", messageOf(e));
+    log.warn("sync choice failed", messageOf(e));
     say(() => t(`没能处理：${messageOf(e)}`, `Could not resolve this item: ${messageOf(e)}`), "warn");
   } finally {
     resolving.set(null);

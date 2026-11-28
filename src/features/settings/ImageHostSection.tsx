@@ -1,4 +1,5 @@
 /** 设置「图床」页的内容（只在连着本机网关时有）：看现在的配置、改、清掉，上传前问不问，重新打开插图时的询问。布局见 DESIGN.md「屏幕：设置」。 */
+import { log } from "../../log";
 import { type Phrase, phrase, t } from "../../i18n";
 import { signal, View } from "nsh";
 import { messageOf } from "../../doc/message";
@@ -60,7 +61,7 @@ function createHostState() {
       skipped.set(await loadSkipImageHost());
       auto.set(await loadAutoUpload());
     } catch (e) {
-      console.warn("image host not read", e);
+      log.warn("image host not read", e);
       if (e instanceof ImageHostUnsupported) loaded.set({ kind: "unsupported", reason: e.message });
       else problem.set(() => t(`没能读出图床设置：${messageOf(e)}`, `Could not read image hosting settings: ${messageOf(e)}`));
     }
@@ -71,10 +72,10 @@ function createHostState() {
     try {
       await imageHost()?.set(null);
       const why = await saveSkipImageHost(true);
-      if (why) console.warn("skip image host not saved", why);
+      if (why) log.warn("skip image host not saved", why);
       await load();
     } catch (e) {
-      console.error("image host not cleared", e);
+      log.error("image host not cleared", e);
       problem.set(() => t(`没能清掉图床设置：${messageOf(e)}`, `Could not clear image hosting settings: ${messageOf(e)}`));
     }
   };

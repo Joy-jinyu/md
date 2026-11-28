@@ -1,4 +1,5 @@
 /** 本机存的设置（改过的快捷键、「不用图床」）。和文档正文一样，只有 store 碰 Storage。 */
+import { log } from "../log";
 import { Storage } from "nsh";
 
 /** 设置的存储键。 */
@@ -37,13 +38,13 @@ function saveSetting(key: string, value: unknown): Promise<string | null> {
 async function writeSetting(key: string, value: unknown): Promise<string | null> {
   try {
     const now = await readSettings().catch((e: unknown) => {
-      console.warn("settings unreadable, starting over", e);
+      log.warn("settings unreadable, starting over", e);
       return {};
     });
     await Storage.setItem(SETTINGS_KEY, JSON.stringify({ ...now, [key]: value }));
     return null;
   } catch (e) {
-    console.error("settings not saved", e);
+    log.error("settings not saved", e);
     return e instanceof Error ? e.message : String(e);
   }
 }
@@ -56,7 +57,7 @@ export async function loadShortcutOverrides(): Promise<ShortcutOverrides> {
   try {
     return readOverrides((await readSettings()).shortcuts);
   } catch (e) {
-    console.warn("settings unreadable, using defaults", e);
+    log.warn("settings unreadable, using defaults", e);
     return {};
   }
 }
@@ -69,7 +70,7 @@ export async function loadSkipImageHost(): Promise<boolean> {
   try {
     return (await readSettings()).skipImageHost === true;
   } catch (e) {
-    console.warn("settings unreadable, asking about the image host", e);
+    log.warn("settings unreadable, asking about the image host", e);
     return false;
   }
 }
@@ -82,7 +83,7 @@ export async function loadAutoUpload(): Promise<boolean> {
   try {
     return (await readSettings()).autoUploadImages === true;
   } catch (e) {
-    console.warn("settings unreadable, confirming uploads", e);
+    log.warn("settings unreadable, confirming uploads", e);
     return false;
   }
 }
@@ -94,7 +95,7 @@ export async function loadLocale(): Promise<Locale> {
   try {
     return (await readSettings()).locale === "zh-CN" ? "zh-CN" : "en";
   } catch (e) {
-    console.warn("settings unreadable, using English", e);
+    log.warn("settings unreadable, using English", e);
     return "en";
   }
 }

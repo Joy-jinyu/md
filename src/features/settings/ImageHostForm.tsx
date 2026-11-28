@@ -1,4 +1,5 @@
 /** 图床表单：设置页「图床」和「设置图床」对话框共用。布局见 DESIGN.md「屏幕：设置」的「图床表单」。 */
+import { log } from "../../log";
 import { type Phrase, phrase, t } from "../../i18n";
 import { type JSX, type Signal, signal, Text, View } from "nsh";
 import { Input } from "nsh/base";
@@ -133,7 +134,7 @@ export function ImageHostForm(props: { current: ImageHostView | null; saveLabel:
       await api.set(input);
       props.onSaved();
     } catch (e) {
-      console.error("image host not saved", e);
+      log.error("image host not saved", e);
       problem.set(() => t(`没能保存：${messageOf(e)}`, `Could not save: ${messageOf(e)}`));
     } finally {
       saving.set(false);

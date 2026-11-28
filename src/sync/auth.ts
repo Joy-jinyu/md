@@ -6,6 +6,7 @@
  *   github.com 的 token 接口不支持浏览器跨域（OAuth 文档：不支持 CORS 预检），换 token 又要 client secret，所以经 Worker。
  * 流程细节以 docs.github.com「Authorizing OAuth apps」为准（2026-11-25 读）。
  */
+import { log } from "../log";
 import { type Phrase, t } from "../i18n";
 import { ACCESS_TOKEN_URL, AUTHORIZE_URL, DEVICE_CODE_URL, OAUTH_SCOPE } from "./config";
 import { type Fetch, SyncError } from "./github";
@@ -43,14 +44,14 @@ async function postForm(fetchFn: Fetch, url: string, form: Record<string, string
       body: new URLSearchParams(form).toString(),
     });
   } catch (e) {
-    console.warn("github login request failed", url, e instanceof Error ? e.message : String(e));
+    log.warn("github login request failed", url, e instanceof Error ? e.message : String(e));
     throw new SyncError("network", networkMessage());
   }
   let body: unknown;
   try {
     body = await res.json();
   } catch (e) {
-    console.warn("github login response unreadable", url, res.status, e);
+    log.warn("github login response unreadable", url, res.status, e);
     throw new SyncError("invalid", t(`GitHub 回的内容读不懂（${res.status}），过一会儿再试。`, `GitHub returned an unreadable response (${res.status}). Try again shortly.`), res.status);
   }
   return typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
@@ -206,16 +207,16 @@ export async function exchangeCode(tokenUrl: string, x: Exchange, fetchFn: Fetch
   try {
     res = await fetchFn(tokenUrl, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: payload });
   } catch (e) {
-    console.warn("code exchange failed", e instanceof Error ? e.message : String(e));
+    log.warn("code exchange failed", e instanceof Error ? e.message : String(e));
     throw new SyncError("network", t("连不上本站的登录服务，检查网络后再试。", "Could not reach the sign-in service. Check your connection and try again."));
   }
   let body: Record<string, unknown> = {};
   try {
     body = (await res.json()) as Record<string, unknown>;
   } catch (e) {
-    console.warn("code exchange response unreadable", res.status, e);
+    log.warn("code exchange response unreadable", res.status, e);
   }
   if (res.ok && typeof body.access_token === "string" && body.access_token !== "") return body.access_token;
-  console.warn("code exchange refused", res.status, typeof body.error === "string" ? body.error : "");
+  log.warn("code exchange refused", res.status, typeof body.error === "string" ? body.error : "");
   throw new SyncError("auth", t(`没能换到 GitHub 的登录（${typeof body.error === "string" ? body.error : res.status}），重新点「用 GitHub 登录」。`, `Could not complete GitHub sign-in (${typeof body.error === "string" ? body.error : res.status}). Select “Sign in with GitHub” again.`), res.status);
 }
