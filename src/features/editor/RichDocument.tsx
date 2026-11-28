@@ -1,4 +1,5 @@
 /** 所见即所得编辑：Markdown 读进编辑器会话，改动停手后写回 Markdown 交给 store。编辑页上的各个部件在这里接到一起。 */
+import { log } from "../../log";
 import { cleanup, Clipboard, effect, type JSX, signal, untracked, View } from "nsh";
 import { chain, RichEditor, type RichEditorSession, scrollIntoView, setTextSelection } from "nsh/base";
 import { phrase, t } from "../../i18n";
@@ -89,7 +90,7 @@ function framedAt(session: RichEditorSession, x: number, y: number): boolean {
 function pastePlain(session: RichEditorSession) {
   Clipboard.readText().then(
     (text) => text !== "" && session.pasteText(text),
-    (e: unknown) => console.warn("read clipboard failed", e),
+    (e: unknown) => log.warn("read clipboard failed", e),
   );
 }
 

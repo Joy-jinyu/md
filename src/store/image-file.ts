@@ -2,6 +2,7 @@
  * 存进文档库的图片：按文件头认类型、按内容取文件名、把正文里的地址换成文库里的路径。三种后端共用，规则和网关一致
  * （gateway/src/image.mts 的 sniffImage、gateway/src/paths.mts 的 assetPathFromSrc）。
  */
+import { log } from "../log";
 import { t } from "../i18n";
 import { ASSET_DIR, IMAGE_TYPES, type ImageExt } from "../../gateway/src/protocol";
 
@@ -77,7 +78,7 @@ function decodeSrc(src: string): string {
   try {
     return decodeURIComponent(path);
   } catch (e) {
-    console.warn("image address not decodable", e);
+    log.warn("image address not decodable", e);
     return path;
   }
 }

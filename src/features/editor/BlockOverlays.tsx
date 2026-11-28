@@ -3,6 +3,7 @@
  * 提示块左上角的类型标签，和光标所在代码块右上角的「语言 / 复制」；还量出光标所在表格的位置给表格工具条用。
  * 位置用 nodeRect 现量：选区或文档变了（编辑页每次修订调 `sync` / `docChanged`）、编辑器大小变了（编辑器的 onLayout 调 `sync`）就重量。
  */
+import { log } from "../../log";
 import { cleanup, effect, keymap, signal, Text, untracked, View } from "nsh";
 import { type RichEditorSession, Select, type SelectItem, setNodeAttribute, setTextSelection } from "nsh/base";
 import { t } from "../../i18n";
@@ -132,7 +133,7 @@ export function createBlockOverlays(session: RichEditorSession) {
     writeClipboard(target.text).then(
       () => flash("copied"),
       (e: unknown) => {
-        console.warn("copy code failed, selecting it instead", e);
+        log.warn("copy code failed, selecting it instead", e);
         session.run(setTextSelection(target.pos + 1, target.pos + 1 + target.text.length));
         session.focus();
         flash("selected");

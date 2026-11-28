@@ -93,6 +93,7 @@ Keep `doc/` limited to pure functions with no nsh imports. These include extract
 | `Storage` use outside `store/` | `rg -n '\bStorage\b' src -g '!src/store/**'` | Use the `store/` interface |
 | A direct gateway protocol import outside `store/` and `platform/` | `rg -n 'gateway/src' src -g '!src/store/**' -g '!src/platform/**'` | Use a re-export from `store/` |
 | Token access outside `sync/` and `store/` | `rg -n -i -e 'access_?token' -e authorization -e bearer src -g '!src/sync/**' -g '!src/store/**'` | Move the code into `sync/` |
+| Console output outside `src/log.ts` | `rg -n 'console\.' src -g '!src/log.ts'` | Call `log.error`, `log.warn`, or `log.debug` from `src/log.ts`, which any layer may import |
 
 > Use multiple `-e` flags for alternatives in these checks. A `|` inside a Markdown table requires escaping and can become a literal pipe when copied.
 

@@ -1,4 +1,5 @@
 /** 独立窗口有自己的草稿和保存版本，不借用主窗口的编辑会话。 */
+import { log } from "../../log";
 import { cleanup, signal, Storage, Text, View } from "nsh";
 import { currentWindow, Window } from "nsh/desktop";
 import { dirOf } from "../../doc/file-name";
@@ -79,7 +80,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
       stashedText = text;
       return text === latest;
     } catch (error) {
-      console.warn("独立窗口草稿未能保留", error);
+      log.warn("独立窗口草稿未能保留", error);
       return false;
     }
   };
@@ -89,7 +90,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
       await Storage.removeItem(stashKey);
       stashedText = null;
     } catch (error) {
-      console.warn("独立窗口草稿未能清除", error);
+      log.warn("独立窗口草稿未能清除", error);
     }
   };
 
@@ -112,7 +113,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
         version = result.meta.version;
         noteMeta(result.meta);
         noteTitle(props.id, text);
-        await noteSaved(props.id, previous, text).catch((error: unknown) => console.warn("独立窗口版本历史未能更新", error));
+        await noteSaved(props.id, previous, text).catch((error: unknown) => log.warn("独立窗口版本历史未能更新", error));
         await clearStash();
       } catch (error) {
         copyNeeded.set(true);

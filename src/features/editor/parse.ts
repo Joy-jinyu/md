@@ -1,3 +1,4 @@
+import { log } from "../../log";
 import { TextView } from "nsh/base";
 import { splitEndings } from "../../doc/line-endings";
 import { defLabelOf, defLinesIn, scanLabels } from "../../doc/save";
@@ -463,7 +464,7 @@ export function parseMarkdown(src: string): ParsedSource {
     return { bom, crlf, ...sliceText(text, Date.now() + SLICE_BUDGET_MS) };
   } catch (error) {
     // 解析器本身出错时整篇当一个原样块，保证不丢内容；错误留在 console 方便排查
-    console.warn("parseMarkdown: fell back to one raw slice", error);
+    log.warn("parseMarkdown: fell back to one raw slice", error);
     const lead = /^(?:[ \t]*\n)*/.exec(text)?.[0] ?? "";
     const rest = text.slice(lead.length);
     const trail = /\n[ \t\n]*$/.exec(rest)?.[0] ?? "";

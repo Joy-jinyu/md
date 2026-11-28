@@ -2,6 +2,7 @@
  * 编辑页：读出文档库里开着的那一篇，按大小和能否读进编辑器选富文本或源码方式；换一篇就整个重建。
  * 失焦、切后台、退出时立即保存；窗口重新获得焦点时和存储比对版本（另一个标签页可能改过）。
  */
+import { log } from "../../log";
 import { canStashDocumentWindows, flushDocumentWindows } from "./DocumentWindow";
 import { type Phrase, phrase, t } from "../../i18n";
 import { computed, effect, type JSX, lifecycle, type Signal, signal, untracked, View } from "nsh";
@@ -82,7 +83,7 @@ function choose(markdown: string): Opened {
   try {
     return { kind: "rich", doc: openRich(markdown) };
   } catch (e) {
-    console.error("openRich failed", e);
+    log.error("openRich failed", e);
     return { kind: "source", markdown, notice: () => t(`没能按所见即所得方式打开（${messageOf(e)}），先用源码方式打开，原文没有改动。`, `Could not open in rich-text mode (${messageOf(e)}). The document opened in source mode without changes.`) };
   }
 }
@@ -93,10 +94,10 @@ function choose(markdown: string): Opened {
  */
 function watchLifecycle(reload: () => void) {
   const recheck = () => {
-    void refreshLibrary().catch((e: unknown) => console.warn("library not refreshed", e));
+    void refreshLibrary().catch((e: unknown) => log.warn("library not refreshed", e));
     void checkExternal()
       .then((r) => r === "reload" && reload())
-      .catch((e: unknown) => console.warn("external change not checked", e));
+      .catch((e: unknown) => log.warn("external change not checked", e));
   };
   let wasActive = true;
   effect(() => {

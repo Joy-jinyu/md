@@ -1,4 +1,5 @@
 /** 「打开文件」「另存为」「导出为 HTML」：接请求、选文件、另存。打开的文件存成文档库里的一篇新文档（交给编辑页那一层去建、去切换）。 */
+import { log } from "../../log";
 import { type Phrase, phrase, t } from "../../i18n";
 import { effect, Picker, untracked } from "nsh";
 import { messageOf } from "../../doc/message";
@@ -42,7 +43,7 @@ async function openFile() {
     const file = await pickMarkdown();
     if (file) requestLibrary({ kind: "import", name: stem(file.name), text: file.text });
   } catch (e) {
-    console.error("open file failed", e);
+    log.error("open file failed", e);
     say(() => t(`没有打开：${messageOf(e)}。文档库没有变。`, `Could not open the file: ${messageOf(e)}. Your library is unchanged.`), "warn");
   }
 }
@@ -66,7 +67,7 @@ async function saveAs() {
     const left = imagesLeftBehind(text);
     say(() => `${phrase(saved.message)}${phrase(left)}`, "info");
   } catch (e) {
-    console.error("save as failed", e);
+    log.error("save as failed", e);
     say(() => t(`没能另存：${messageOf(e)}`, `Could not save a copy: ${messageOf(e)}`), "warn");
   }
 }
@@ -81,7 +82,7 @@ async function exportHtml() {
     const note = () => phrase(out.note);
     say(() => t(`${phrase(saved.message)}。${note()}用浏览器打开它，可以再打印或存成 PDF。`, `${phrase(saved.message)}. ${note() ? `${note()} ` : ""}Open it in your browser to print it or save it as a PDF.`), out.note ? "warn" : "info");
   } catch (e) {
-    console.error("export html failed", e);
+    log.error("export html failed", e);
     say(() => t(`没能导出：${messageOf(e)}`, `Could not export: ${messageOf(e)}`), "warn");
   }
 }

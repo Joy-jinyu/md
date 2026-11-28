@@ -2,6 +2,7 @@
  * 文档面板的状态：搜索词和结果、排序、哪一行展开了操作、要改名 / 删除的是哪篇。
  * 放在模块顶层：切文档时编辑页整个重建，面板也跟着重建，这些不该跟着清掉（点完一个搜索结果还要接着点下一个）。
  */
+import { log } from "../../log";
 import { locale, t } from "../../i18n";
 import { signal } from "nsh";
 import { CAN_HOVER } from "../../platform";
@@ -43,7 +44,7 @@ async function textOf(id: string): Promise<string | null> {
   try {
     return (await readDocument(id))?.text ?? null;
   } catch (e) {
-    console.warn("search skipped a document", id, e);
+    log.warn("search skipped a document", id, e);
     return null;
   }
 }

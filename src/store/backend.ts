@@ -2,6 +2,7 @@
  * 这次用的文档库存储，只在这里定（实施计划 10.2）：macOS 是文库文件夹；网页里连得上本机网关就用网关，连不上用浏览器本地。
  * 启动时由编辑页调一次 `chooseBackend`；之后只有「重新连网关」（`useGateway`）会换。在那之前（和测试里）是浏览器本地。
  */
+import { log } from "../log";
 import { t } from "../i18n";
 import { signal, Storage } from "nsh";
 import { type DocumentStore, type ImageHostApi, NameTaken, type StoreChange } from "./document-store";
@@ -50,8 +51,8 @@ function use(store: DocumentStore, kind: StorageKind) {
   unwatch = store.watch?.((change) => {
     // 外面（访达、别的标签页）改了名：同步记录和版本历史跟到新名字上，不然旧记录被当成「本机删了」、新名字又建一个 Gist
     for (const r of change.renamed ?? []) {
-      moveSyncRecord(r.from, r.to).catch((e: unknown) => console.warn("sync record not moved", e));
-      moveHistory(r.from, r.to).catch((e: unknown) => console.warn("history not moved", e));
+      moveSyncRecord(r.from, r.to).catch((e: unknown) => log.warn("sync record not moved", e));
+      moveHistory(r.from, r.to).catch((e: unknown) => log.warn("history not moved", e));
     }
     for (const w of watchers) w(change);
   }) ?? null;
@@ -186,14 +187,14 @@ async function copyOne(target: DocumentStore, id: string, label: string, text: s
     const name = n === 1 ? label : `${label} ${n}`;
     try {
       const created = await target.create(name, text);
-      await releaseKeys(created.id).catch((e: unknown) => console.warn("old keys not released", e));
-      await moveHistory(id, created.id, LOCAL_TAG, keep).catch((e: unknown) => console.warn("history not moved", e));
-      await moveSyncRecord(id, created.id, LOCAL_TAG, keep).catch((e: unknown) => console.warn("sync record not moved", e));
+      await releaseKeys(created.id).catch((e: unknown) => log.warn("old keys not released", e));
+      await moveHistory(id, created.id, LOCAL_TAG, keep).catch((e: unknown) => log.warn("history not moved", e));
+      await moveSyncRecord(id, created.id, LOCAL_TAG, keep).catch((e: unknown) => log.warn("sync record not moved", e));
       return { kind: "copied", name: created.name, id: created.id };
     } catch (e) {
       if (!(e instanceof NameTaken)) throw e;
       if ((await target.read(e.id))?.text !== text) continue;
-      await moveSyncRecord(id, e.id, LOCAL_TAG, keep).catch((err: unknown) => console.warn("sync record not moved", err));
+      await moveSyncRecord(id, e.id, LOCAL_TAG, keep).catch((err: unknown) => log.warn("sync record not moved", err));
       return { kind: "same", id: e.id };
     }
   }
@@ -214,7 +215,7 @@ async function copyImages(source: DocumentStore, target: DocumentStore, fromId: 
       const src = await target.putAsset(toId, asset.bytes);
       if (src !== assetSrc(name)) next = next.split(assetSrc(name)).join(src);
     } catch (e) {
-      console.error("image not copied", fromId, name, e);
+      log.error("image not copied", fromId, name, e);
       failed++;
     }
   }
@@ -248,7 +249,7 @@ export async function copyLocalDocs(target: DocumentStore, move: boolean, source
       if (missing > 0) report.imagesFailed.push(t(`${label}（${missing} 张）`, `${label} (${missing} ${missing === 1 ? "image" : "images"})`));
       if (move) await source.remove(meta.id);
     } catch (e) {
-      console.error("document not copied", meta.id, e);
+      log.error("document not copied", meta.id, e);
       report.failed.push(label);
     }
   }
@@ -269,21 +270,21 @@ async function probeGateway(connect?: Connect): Promise<GatewayBackend | null> {
     return gateway;
   } catch (e) {
     if (!(e instanceof GatewayRefused)) throw e;
-    console.warn("gateway refused this page", e.message);
+    log.warn("gateway refused this page", e.message);
     refusal.set({ reason: e.reason });
     return null;
   }
 }
 
 function remember(tag: string) {
-  Storage.setItem(LAST_BACKEND_KEY, tag).catch((e: unknown) => console.warn("backend not remembered", e));
+  Storage.setItem(LAST_BACKEND_KEY, tag).catch((e: unknown) => log.warn("backend not remembered", e));
 }
 
 /** 记下这次用的后端；这次退回了浏览器本地、上次用的是网关时不记（不然下次就不提醒了），改成标出来。 */
 async function noteBackend() {
   const tag = backendTag();
   const last = await Storage.getItem(LAST_BACKEND_KEY).catch((e: unknown) => {
-    console.warn("last backend unreadable", e);
+    log.warn("last backend unreadable", e);
     return null;
   });
   if (tag === LOCAL_TAG && last?.startsWith(GATEWAY_TAG)) return missedLibrary.set(last.slice(GATEWAY_TAG.length));
@@ -317,10 +318,10 @@ export async function chooseBackend(files: FileLibrary | null, probe: boolean, c
     use(files.store, { kind: "files", folder: files.folder });
     await noteBackend();
     const report = await copyLocalDocs(files.store, true).catch((e: unknown) => {
-      console.error("documents not moved into the library", e);
+      log.error("documents not moved into the library", e);
       return null;
     });
-    if (report && report.failed.length > 0) console.warn("some documents stay in Storage", report);
+    if (report && report.failed.length > 0) log.warn("some documents stay in Storage", report);
     leftBehind.set(report?.failed ?? []);
     return;
   }
