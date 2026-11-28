@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
 import { createServer, type IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import { promisify } from "node:util";
 import { WebSocketServer, type WebSocket } from "ws";
 import { checkHost, checkUpgrade } from "./auth.mts";
 import { describeError, GatewayError } from "./errors.mts";
@@ -44,6 +46,8 @@ const DEFAULT_LIMITS: Limits = { helloTimeoutMs: HELLO_TIMEOUT_MS, maxConnection
 
 /** base64 后的长度上限：不先解码就能挡掉超过 MAX_ASSET_BYTES 的图片。 */
 const MAX_ASSET_BASE64 = Math.ceil(MAX_ASSET_BYTES / 3) * 4;
+const CAN_REVEAL = process.platform === "darwin";
+const exec = promisify(execFile);
 
 export type Gateway = { port: number; close: () => Promise<void> };
 
@@ -55,6 +59,10 @@ const str = (m: Msg, key: string): string => {
   return m[key] as string;
 };
 const optStr = (m: Msg, key: string): string | undefined => (m[key] === undefined ? undefined : str(m, key));
+const bool = (m: Msg, key: string): boolean => {
+  if (typeof m[key] !== "boolean") throw new GatewayError("bad-request", `缺少字段 ${key}`);
+  return m[key];
+};
 
 /** 每种请求怎么做。返回值就是回包里的 result。 */
 function handlers(lib: Library, transfer: TransferDeps, maxTransfers: number, hostOps: Pick<{ [K in Op]: Handler }, "imageHost" | "setImageHost" | "uploadImage">): { [K in Exclude<Op, "hello">]: Handler } {
@@ -62,6 +70,15 @@ function handlers(lib: Library, transfer: TransferDeps, maxTransfers: number, ho
   return {
     ...hostOps,
     list: async () => ({ docs: await lib.list() }),
+    listFolders: async () => ({ folders: await lib.listFolders() }),
+    createFolder: async (m) => (await lib.createFolder(str(m, "path")), {}),
+    filePath: async (m) => ({ path: await lib.filePath(str(m, "path"), bool(m, "folder")) }),
+    reveal: async (m) => {
+      if (!CAN_REVEAL) throw new GatewayError("not-supported", "这个网关不能在访达中显示文件");
+      const path = await lib.filePath(str(m, "path"), bool(m, "folder"));
+      await exec("/usr/bin/open", ["-R", path], { timeout: 5000 });
+      return {};
+    },
     read: (m) => lib.read(str(m, "path")),
     write: (m) => lib.write(str(m, "path"), str(m, "text"), str(m, "baseVersion")),
     create: (m) => lib.create(str(m, "path"), optStr(m, "text")),
@@ -153,7 +170,9 @@ function serveConnection(ws: WebSocket, lib: Library, table: ReturnType<typeof h
       ready = true;
       clearTimeout(helloTimer);
       onReady();
-      const result: RequestMap["hello"]["result"] = { version: PROTOCOL_VERSION, library: lib.name };
+      const result: RequestMap["hello"]["result"] = {
+        version: PROTOCOL_VERSION, library: lib.name, libraryActions: { folders: true, reveal: CAN_REVEAL },
+      };
       return send(ws, { type: "reply", id: req.id, ok: true, result });
     }
     if (!req) return fail(-1, { code: "bad-request", message: "消息不是带 id 和 op 的 JSON" });

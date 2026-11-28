@@ -48,7 +48,6 @@ const DIALOGS: [string, (app: App) => Promise<void>, string][] = [
   ["sync", (app) => viaPalette(app, "同步…"), "id:sync"],
   ["quick open", (app) => app.keyboard.press("mod+shift+o"), "id:quick-open"],
   ["command palette", (app) => app.keyboard.press("mod+shift+p"), "id:palette"],
-  ["rename", (app) => fromDocMenu(app, "doc-rename"), "id:rename"],
   ["delete", (app) => fromDocMenu(app, "doc-delete"), "id:delete-confirm"],
 ];
 

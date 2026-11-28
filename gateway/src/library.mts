@@ -185,13 +185,25 @@ export class Library {
 
   async list(): Promise<DocMeta[]> {
     const out: DocMeta[] = [];
-    await this.walk("", 0, out);
+    await this.walk("", 0, async (child, directory) => {
+      if (directory) return;
+      const meta = await this.meta(child);
+      if (meta) out.push(meta);
+    });
     return out.sort((a, b) => a.path.localeCompare(b.path));
   }
 
+  /** 列出文库内的目录，包括没有文档的空目录。 */
+  async listFolders(): Promise<string[]> {
+    const out: string[] = [];
+    await this.walk("", 0, (child, directory) => {
+      if (directory) out.push(child);
+    });
+    return out.sort((a, b) => a.localeCompare(b));
+  }
+
   /** 不跟符号链接，不进隐藏目录和 assets/。读不了的子目录、遍历中途消失的文件跳过并记日志。 */
-  private async walk(rel: string, depth: number, out: DocMeta[]): Promise<void> {
-    if (depth > MAX_DEPTH) return;
+  private async walk(rel: string, depth: number, visit: (path: string, directory: boolean) => void | Promise<void>): Promise<void> {
     let entries;
     try {
       entries = await readdir(join(this.root, rel), { withFileTypes: true });
@@ -203,12 +215,28 @@ export class Library {
     for (const d of entries) {
       if (d.name.startsWith(".")) continue;
       const child = rel ? `${rel}/${d.name}` : d.name;
-      if (d.isDirectory() && foldName(d.name) !== ASSET_DIR) await this.walk(child, depth + 1, out);
-      else if (d.isFile() && extOf(d.name) === "md") {
-        const meta = await this.meta(child);
-        if (meta) out.push(meta);
+      if (d.isDirectory() && foldName(d.name) !== ASSET_DIR && depth < MAX_DEPTH) {
+        await visit(child, true);
+        await this.walk(child, depth + 1, visit);
+      } else if (d.isFile() && extOf(d.name) === "md") {
+        await visit(child, false);
       }
     }
+  }
+
+  createFolder(rel: string): Promise<void> {
+    return this.serial(async () => {
+      const path = await resolveInLibrary(this.root, rel, "folder");
+      if (rel.split("/").length > MAX_DEPTH) throw new GatewayError("bad-path", "文件夹层数太多");
+      await mkdir(path).catch((e) => mapFsError(e, rel));
+    });
+  }
+
+  async filePath(rel: string, folder: boolean): Promise<string> {
+    const path = folder && rel === "" ? this.root : await resolveInLibrary(this.root, rel, folder ? "folder" : "doc");
+    const info = await lstat(path).catch((e) => mapFsError(e, rel));
+    if (folder ? !info.isDirectory() : !info.isFile()) throw new GatewayError("bad-path", folder ? `不是文件夹：${rel}` : `不是文件：${rel}`);
+    return path;
   }
 
   /** 列表里的一项；超过上限或不是 UTF-8 的标上 problem，能编辑的带上 head。读不了返回 null。 */
