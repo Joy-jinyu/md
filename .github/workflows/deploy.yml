@@ -30,10 +30,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # 版本和本机一致（nsh --version），升级时两边一起改
+      # 跟 nsh nightly（.claude/rules/tools.md），和本机可能差一天
       - name: 安装 nsh
         env:
-          NSH_VERSION: v0.7.0
+          NSH_VERSION: nightly
         run: |
           curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
