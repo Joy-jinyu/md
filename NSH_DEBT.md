@@ -1,7 +1,7 @@
 # nsh debt
 
 Limitations and bugs in nsh that Pairdown works around. Each entry says what we do instead, how we know, and how to
-tell when it is gone. The project pins nsh v0.7.0 (`.github/workflows/deploy.yml`, `NSH_VERSION`).
+tell when it is gone. The project tracks the nsh nightly build (`NSH_VERSION: nightly` in `.github/workflows/`).
 
 ## How the check works
 
