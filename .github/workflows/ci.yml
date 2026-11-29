@@ -52,6 +52,8 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/nsh" --version
           "$HOME/.local/bin/nsh" component add web
+      - name: 安装 Rust WebAssembly 目标
+        run: rustup target add wasm32-unknown-unknown
       - run: make build-web
       - uses: actions/setup-python@v5
         with:
