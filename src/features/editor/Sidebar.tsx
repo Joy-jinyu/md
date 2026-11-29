@@ -6,6 +6,7 @@ import { cleanup, type InputRef, type JSX, Text, View, type ViewRef, windowSize 
 import { Input, Sheet } from "nsh/base";
 import { t } from "../../i18n";
 import { DocumentsPanel } from "../library/DocumentsPanel";
+import { RIGHT_INSET } from "../library/LibraryRows";
 import { closeSearch, openSearch, panel, registerSearchField, setQuery, sidebarToolsHidden } from "../library/panel-state";
 import { editorTitleBarArea, IS_MACOS } from "../../platform";
 import { IconButton } from "../../ui/icon-button";
@@ -84,7 +85,7 @@ function SidebarHeader(props: { grab: boolean }) {
       </If>
       <View
         testID="sidebar-search-slot"
-        class="transition-opacity duration-180 ease-settle motion-reduce:transition-none"
+        class={`${RIGHT_INSET} transition-opacity duration-180 ease-settle motion-reduce:transition-none`}
         classList={{ "opacity-0": sidebarToolsHidden() && !panel.searchOpen() }}
         focusWithinStyle={{ opacity: 1 }}
       >

@@ -517,6 +517,21 @@ test("a row's ⋯ shows only while the pointer is on that row or its actions are
   expect(app.layout("id:doc-more-db")?.x).toBe(app.layout("id:doc-new")?.x);
 });
 
+test("the sidebar's buttons line up: the top bar toggle over the outline switch, search over + and each row's ⋯", async () => {
+  const app = await openLibrary();
+  await app.waitFor("text:first doc");
+  await showDocuments(app);
+  await app.hover("id:doc-db");
+  await app.wait(300);
+  const centerX = (selector: string) => {
+    const box = app.layout(selector);
+    return box ? box.x + box.width / 2 : null;
+  };
+  expect(centerX("id:toggle-sidebar")).toBe(centerX("id:sidebar-switch"));
+  expect(centerX("id:sidebar-search")).toBe(centerX("id:doc-new"));
+  expect(centerX("id:doc-more-db")).toBe(centerX("id:doc-new"));
+});
+
 test("the sidebar header switches between documents and the outline, and its search button opens and closes the search field", async () => {
   const app = await openLibrary();
   await app.waitFor("text:first doc");
