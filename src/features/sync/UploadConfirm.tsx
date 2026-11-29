@@ -6,6 +6,7 @@ import { t } from "../../i18n";
 import { signal, Text, View } from "nsh";
 import { Checkbox } from "nsh/base";
 import { Button } from "../../ui/button";
+import { Icon } from "../../ui/icon";
 import type { Issue } from "./engine";
 import { holdUploads, resolving, uploadChosen } from "./resolve";
 
@@ -40,7 +41,7 @@ export function UploadConfirm(props: { issue: Upload }) {
               indicatorClass="h-4 w-4 items-center justify-center rounded-(--radius-sm) border border-border bg-background checked:border-primary checked:bg-primary"
               indicator={
                 <If when={picked(doc().id)}>
-                  <Text class="text-[11px] leading-none text-primary-foreground">✓</Text>
+                  <Icon name="check" size={11} color="primary-foreground" />
                 </If>
               }
             >

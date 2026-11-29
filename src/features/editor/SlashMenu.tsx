@@ -2,6 +2,7 @@
 import { keymap, signal, Text, View } from "nsh";
 import { deleteRange, type RichEditorSession, setSuggestionOpen } from "nsh/base";
 import { t } from "../../i18n";
+import { Icon } from "../../ui/icon";
 import { BubbleBox } from "./bubble-box";
 import { type AppCommand, filterCommands, SLASH_COMMANDS } from "./commands";
 import { keyOf } from "./keybindings";
@@ -86,7 +87,7 @@ export function SlashMenu(props: { slash: SlashState; session: RichEditorSession
               classList={{ "bg-hover": s.items()[s.index()]?.id === c().id }}
             >
               <View class="size-6 items-center justify-center rounded-(--radius-sm) bg-muted">
-                <Text class="text-[11px] font-medium text-muted-foreground">{c().glyph ?? ""}</Text>
+                <If when={c().icon}>{(name) => <Icon name={name()} size={14} color="muted-foreground" />}</If>
               </View>
               <Text class="flex-1 text-[13px] text-foreground">{c().label}</Text>
               <If when={keyOf(c())}>{(key) => <Text class="text-[11px] text-faint">{keymap.label(toKeymapName(key()))}</Text>}</If>
