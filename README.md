@@ -1,6 +1,6 @@
 # Pairdown
 
-Pairdown is a WYSIWYG Markdown editor for the web and macOS. It keeps your documents as Markdown and offers optional sync through private GitHub Gists.
+Pairdown is a WYSIWYG Markdown editor for the web and macOS. It keeps your documents as Markdown and offers optional sync through secret GitHub Gists, which anyone with the link can read.
 
 - Write with tables, footnotes, formulas, and Mermaid diagrams, or switch to source mode.
 - Import Markdown files, browse local version history, and save as Markdown or export to HTML.

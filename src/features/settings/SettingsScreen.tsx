@@ -170,7 +170,7 @@ function sectionBodies(ed: ShortcutEditor, show: (id: SectionId) => void, focusS
       case "gateway":
         return <GatewayPanel />;
       case "image-host":
-        return <ImageHostPanel onGoGateway={IN_BROWSER ? goGateway : undefined} />;
+        return <ImageHostPanel onGoGateway={goGateway} />;
       case "sync":
         return <SyncPanel />;
     }

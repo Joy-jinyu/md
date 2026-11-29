@@ -7,6 +7,7 @@ import { Input, Sheet } from "nsh/base";
 import { t } from "../../i18n";
 import { DocumentsPanel } from "../library/DocumentsPanel";
 import { closeSearch, openSearch, panel, registerSearchField, setQuery, sidebarToolsHidden } from "../library/panel-state";
+import { editorTitleBarArea } from "../../platform";
 import { IconButton } from "../../ui/icon-button";
 import { SIDE_PAD, SIDE_TEXT } from "./sidebar-style";
 import { sidebar } from "./ui-state";
@@ -44,6 +45,8 @@ function SearchField() {
  * 侧栏顶部一行（2026-11-28 用户定，照 Typora）：左边按钮在文档和大纲之间切换，中间是这一页的名字，右边搜索。
  * 搜索打开时中间换成搜索框（搜所有文档，结果在文档页），右边换成关闭。
  * `grab`：盖在正文上时，打开就把焦点移到切换按钮上：焦点留在被盖住的编辑器里的话，Esc 被编辑器吃掉，收不起侧栏（2026-11-25 web host 实测）。
+ * 盖在正文上时顶栏的开合按钮被盖住了，最左边补一个同样的「收起侧栏」，落在顶栏那个按钮的位置上（macOS 同顶栏一样让开红黄绿按钮），原地再点一下就收起。
+ * 指针停在它上面时会出悬停提示，这时第一下 Esc 只收提示（nsh Tooltip 的行为），第二下才收侧栏。
  */
 function SidebarHeader(props: { grab: boolean }) {
   const docs = () => sidebar.tab() === "docs";
@@ -52,7 +55,10 @@ function SidebarHeader(props: { grab: boolean }) {
     sidebar.tab.set(docs() ? "outline" : "docs");
   };
   return (
-    <View class={`h-10 flex-row items-center gap-1 ${SIDE_PAD}`}>
+    <View class={`h-10 flex-row items-center gap-1 ${SIDE_PAD}`} style={props.grab ? { paddingLeft: Math.max(editorTitleBarArea().left, 8) } : undefined}>
+      <If when={props.grab}>
+        <IconButton testID="sidebar-collapse" icon="sidebar" label={t("收起侧栏", "Collapse sidebar")} active compact onPress={() => sidebar.open.set(false)} />
+      </If>
       <IconButton
         testID="sidebar-switch"
         ref={(node: ViewRef) => props.grab && node.focus()}
@@ -63,7 +69,7 @@ function SidebarHeader(props: { grab: boolean }) {
         onPress={switchTab}
       />
       <If when={panel.searchOpen()} else={
-        <Text testID="sidebar-title" role="header" class="min-w-0 flex-1 text-center text-xs font-medium text-muted-foreground">
+        <Text testID="sidebar-title" role="header" style={{ numberOfLines: 1 }} class="min-w-0 flex-1 text-center text-xs font-medium text-muted-foreground">
           {docs() ? t("文档", "Documents") : t("大纲", "Outline")}
         </Text>
       }>

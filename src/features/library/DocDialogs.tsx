@@ -42,14 +42,14 @@ function DeleteDialog() {
         {(doc) => (
           <View class="gap-3 rounded-(--radius) border border-border bg-popover p-4">
             <Text class="text-sm font-medium text-strong">{t(`删除「${displayName(doc()) || "未命名"}」？`, `Delete “${displayName(doc()) || "Untitled"}”?`)}</Text>
-            <Text class="select-text text-xs leading-5 text-muted-foreground">{t("这篇文档和它的版本历史都会从这台设备上删掉，找不回来。要留一份的话，先打开它再另存为。", "This permanently deletes the document and its version history from this device. Open it and use Save As if you want to keep a copy.")}</Text>
+            <Text class="select-text text-xs leading-5 text-muted-foreground">{t("这篇文档和它的版本历史都会从这台设备上删掉，找不回来。要留一份的话，先打开它存一份副本。", "This permanently deletes the document and its version history from this device. Open it and save a copy first if you want to keep one.")}</Text>
             <View class="flex-row justify-end gap-1">
               {/* 焦点给「取消」不给「删除这篇」：删了找不回来，回车、空格不该直接删 */}
               <Button testID="delete-cancel" label={t("取消", "Cancel")} autoFocus onPress={close} />
               <Button
                 testID="delete-now"
                 label={t("删除这篇", "Delete document")}
-                variant="primary"
+                variant="danger"
                 onPress={() => {
                   requestLibrary({ kind: "remove", id: doc().id });
                   panel.expanded.set(null);

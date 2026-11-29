@@ -1,4 +1,4 @@
-import { expect, test } from "nsh/test";
+import { expect, open as openEnglish, test } from "nsh/test";
 import { open } from "./fixtures/chinese-open";
 import { historyKey } from "../src/store/history";
 import { LAST_OPENED_KEY } from "../src/store/library";
@@ -157,6 +157,31 @@ test("the settings say where the sign-in is kept and that signing out does not r
   const said = app.texts().find((t) => t.startsWith("登录凭证存在这个浏览器里")) ?? "";
   expect(said.includes("只有 Gist 权限，退出登录会删除")).toBe(true);
   expect(said.includes("退出登录不会撤销 GitHub 上的授权")).toBe(true);
+});
+
+test("every sync text calls the gists secret and readable by anyone with the link, in both languages", async () => {
+  const zh = await open(SYNCED_APP, { ...WEB, storage: library() });
+  await zh.waitFor("text:本机改的");
+  await zh.press("id:open-settings");
+  await zh.press("id:settings-tab-sync");
+  await zh.waitFor("text:登录 GitHub，把文档同步到你的私密 Gist：不公开列出，但拿到链接的人能看。");
+  expect(zh.texts().some((t) => t.includes("私有"))).toBe(false);
+  const en = await openEnglish(SYNCED_APP, { ...WEB, storage: library() });
+  await en.waitFor("text:本机改的");
+  await en.press("id:open-settings");
+  await en.press("id:settings-tab-sync");
+  await en.waitFor("text:Sign in to GitHub to sync your documents to secret Gists. Secret Gists aren’t listed publicly, but anyone with the link can read them.");
+  expect(en.texts().some((t) => /private/i.test(t))).toBe(false);
+});
+
+test("signed out, the sync panel says to sign in before syncing and offers no sync button", async () => {
+  const app = await open(SYNCED_APP, { ...WEB, storage: library() });
+  await app.waitFor("text:本机改的");
+  await openSyncPanel(app);
+  expect(app.shows("id:sign-in")).toBe(true);
+  expect(app.shows("id:sync-now")).toBe(false);
+  const said = app.texts().find((t) => t.startsWith("同步只上传文档正文")) ?? "";
+  expect(said.endsWith("登录以后下面会出现「立即同步」，点了才同步。")).toBe(true);
 });
 
 test("another tab switched the account: coming back clears the old account's choices, and a choice left on screen is not carried out", async () => {
