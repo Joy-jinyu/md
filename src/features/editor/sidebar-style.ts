@@ -2,6 +2,10 @@
  * 侧栏两页（文档、大纲）共用的边线和行样式，规则见 DESIGN.md「M3：文档库」的「侧栏排版」。
  * 底色边线 x=8：面板左右各留 8；内容线 x=16：行里的字再进 8。两页都从这里取，不各写一遍。
  */
+import { IS_MACOS } from "../../platform";
+
+/** 窄窗抽屉覆盖编辑器顶栏，开合按钮共用这一行的高度、左侧内边距和底边框宽度。 */
+export const EDITOR_TITLE_ROW = IS_MACOS ? "min-h-10 border-b" : "min-h-11 border-b pl-3";
 
 /** 面板左右内边距：页签、搜索框、工具行、列表外面都套它（底色边线）。 */
 export const SIDE_PAD = "px-2";
