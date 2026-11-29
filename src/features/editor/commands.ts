@@ -20,6 +20,7 @@ import {
 import { REPO, SITE_ORIGIN } from "../../app-config.gen";
 import { messageOf } from "../../doc/message";
 import { t } from "../../i18n";
+import type { IconName } from "../../ui/icon";
 import { APPLE_KEYS, IN_BROWSER, IS_MACOS, PLAIN_PASTE_KEY, revealInFinder, SIGN_IN_FLOW, STRIKE_KEY } from "../../platform";
 import { currentDocId } from "../../store/library";
 import { syncConfigured } from "../../sync/config";
@@ -94,20 +95,20 @@ export interface AppCommand {
   key?: string;
   /** 出现在斜杠菜单里。 */
   slash?: boolean;
-  /** 菜单里行首的小记号，一眼认出是哪种块。 */
-  glyph?: string;
+  /** 菜单里行首的图标，一眼认出是哪种块。 */
+  icon?: IconName;
   rich?: RichCommand;
   act?: (ctx: CommandContext) => void;
   /** 开关类命令现在开着没有：菜单栏上打勾。 */
   checked?: (ctx: CommandContext) => boolean;
 }
 
-const heading = (level: number): AppCommand => ({
+const heading = (level: 1 | 2 | 3 | 4 | 5 | 6): AppCommand => ({
   id: `block.h${level}`,
   get label() { return t(`标题 ${level}`, `Heading ${level}`); },
   keywords: [`h${level}`, "heading", `bt${level}`],
   group: "块",
-  glyph: `H${level}`,
+  icon: `heading${level}`,
   key: `Mod-${level}`,
   slash: true,
   rich: command("setHeading", { level }),
@@ -127,7 +128,7 @@ const ALERTS: AppCommand[] = ALERT_KINDS.map((k) => ({
   get label() { return t(`提示块：${k.label}`, `Callout: ${k.label}`); },
   keywords: ["alert", "callout", "tsk", k.alert, k.pinyin],
   group: "块",
-  glyph: "!",
+  icon: "callout",
   slash: true,
   rich: wrapIn("blockquote", { alert: k.alert }),
 }));
@@ -137,26 +138,26 @@ const BLOCKS: AppCommand[] = [
   heading(1),
   heading(2),
   heading(3),
-  { id: "block.bullet", get label() { return t("无序列表", "Bulleted List"); }, keywords: ["ul", "bullet", "list", "wxlb"], group: "块", glyph: "•", key: "Mod-Alt-u", slash: true, rich: command("toggleBulletList") },
-  { id: "block.ordered", get label() { return t("有序列表", "Numbered List"); }, keywords: ["ol", "ordered", "number", "yxlb"], group: "块", glyph: "1.", key: "Mod-Alt-o", slash: true, rich: command("toggleOrderedList") },
-  { id: "block.task", get label() { return t("任务列表", "Task List"); }, keywords: ["todo", "task", "check", "rwlb"], group: "块", glyph: "☐", key: "Mod-Alt-x", slash: true, rich: command("toggleTaskList") },
-  { id: "block.quote", get label() { return t("引用", "Block Quote"); }, keywords: ["quote", "blockquote", "yy"], group: "块", glyph: "❝", key: "Mod-Alt-q", slash: true, rich: command("toggleBlockquote") },
-  { id: "block.code", get label() { return t("代码块", "Code Block"); }, keywords: ["code", "pre", "dmk"], group: "块", glyph: "</>", key: "Mod-Alt-c", slash: true, rich: command("toggleCodeBlock") },
+  { id: "block.bullet", get label() { return t("无序列表", "Bulleted List"); }, keywords: ["ul", "bullet", "list", "wxlb"], group: "块", icon: "list", key: "Mod-Alt-u", slash: true, rich: command("toggleBulletList") },
+  { id: "block.ordered", get label() { return t("有序列表", "Numbered List"); }, keywords: ["ol", "ordered", "number", "yxlb"], group: "块", icon: "listOrdered", key: "Mod-Alt-o", slash: true, rich: command("toggleOrderedList") },
+  { id: "block.task", get label() { return t("任务列表", "Task List"); }, keywords: ["todo", "task", "check", "rwlb"], group: "块", icon: "listTodo", key: "Mod-Alt-x", slash: true, rich: command("toggleTaskList") },
+  { id: "block.quote", get label() { return t("引用", "Block Quote"); }, keywords: ["quote", "blockquote", "yy"], group: "块", icon: "quote", key: "Mod-Alt-q", slash: true, rich: command("toggleBlockquote") },
+  { id: "block.code", get label() { return t("代码块", "Code Block"); }, keywords: ["code", "pre", "dmk"], group: "块", icon: "code", key: "Mod-Alt-c", slash: true, rich: command("toggleCodeBlock") },
   { id: "block.codeLanguage", get label() { return t("设置代码块语言", "Set Code Block Language"); }, keywords: ["code language", "language", "szdmkyy", "yy"], group: "块", act: (ctx) => ctx.codeBlock?.chooseLanguage() },
   { id: "block.codeCopy", get label() { return t("复制代码块", "Copy Code Block"); }, keywords: ["copy code", "fzdmk"], group: "块", act: (ctx) => ctx.codeBlock?.copy() },
-  { id: "block.table", get label() { return t("表格", "Table"); }, keywords: ["table", "bg"], group: "块", glyph: "▦", key: "Mod-Alt-t", slash: true, rich: insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
-  { id: "block.rule", get label() { return t("分隔线", "Horizontal Rule"); }, keywords: ["hr", "rule", "divider", "fgx"], group: "块", glyph: "—", key: "Mod-Alt--", slash: true, act: (ctx) => ctx.session && insertRule(ctx.session) },
-  { id: "inline.link", get label() { return t("链接", "Link"); }, keywords: ["link", "url", "lj"], group: "块", glyph: "↗", key: "Mod-k", slash: true, act: (ctx) => ctx.askLink() },
+  { id: "block.table", get label() { return t("表格", "Table"); }, keywords: ["table", "bg"], group: "块", icon: "table", key: "Mod-Alt-t", slash: true, rich: insertTable({ rows: 3, cols: 3, withHeaderRow: true }) },
+  { id: "block.rule", get label() { return t("分隔线", "Horizontal Rule"); }, keywords: ["hr", "rule", "divider", "fgx"], group: "块", icon: "rule", key: "Mod-Alt--", slash: true, act: (ctx) => ctx.session && insertRule(ctx.session) },
+  { id: "inline.link", get label() { return t("链接", "Link"); }, keywords: ["link", "url", "lj"], group: "块", icon: "link", key: "Mod-k", slash: true, act: (ctx) => ctx.askLink() },
   // 插图照 Typora 用 Cmd+Ctrl+I；Mod 就是 Ctrl 的键位上没有这个组合，换成 Ctrl+Alt+I（Ctrl+Shift+I 是浏览器的开发者工具）
-  { id: "insert.image", get label() { return t("插入图片…", "Insert Image…"); }, keywords: ["image", "picture", "img", "crtp", "tp"], group: "块", glyph: "▣", key: APPLE_KEYS ? "Mod-Ctrl-i" : "Ctrl-Alt-i", slash: true, act: (ctx) => ctx.images?.insert() },
-  { id: "block.math", get label() { return t("公式块", "Math Block"); }, keywords: ["math", "latex", "formula", "gsk"], group: "块", glyph: "∑", slash: true, act: (ctx) => ctx.askAtom("mathBlock") },
-  { id: "inline.math", get label() { return t("行内公式", "Inline Math"); }, keywords: ["inline math", "imath", "hngs"], group: "块", glyph: "x²", slash: true, act: (ctx) => ctx.askAtom("mathInline") },
-  { id: "block.mermaid", get label() { return t("Mermaid 图", "Mermaid Diagram"); }, keywords: ["mermaid", "diagram", "lct", "tu"], group: "块", glyph: "◇", slash: true, act: (ctx) => ctx.askAtom("diagram") },
+  { id: "insert.image", get label() { return t("插入图片…", "Insert Image…"); }, keywords: ["image", "picture", "img", "crtp", "tp"], group: "块", icon: "image", key: APPLE_KEYS ? "Mod-Ctrl-i" : "Ctrl-Alt-i", slash: true, act: (ctx) => ctx.images?.insert() },
+  { id: "block.math", get label() { return t("公式块", "Math Block"); }, keywords: ["math", "latex", "formula", "gsk"], group: "块", icon: "mathBlock", slash: true, act: (ctx) => ctx.askAtom("mathBlock") },
+  { id: "inline.math", get label() { return t("行内公式", "Inline Math"); }, keywords: ["inline math", "imath", "hngs"], group: "块", icon: "mathInline", slash: true, act: (ctx) => ctx.askAtom("mathInline") },
+  { id: "block.mermaid", get label() { return t("Mermaid 图", "Mermaid Diagram"); }, keywords: ["mermaid", "diagram", "lct", "tu"], group: "块", icon: "diagram", slash: true, act: (ctx) => ctx.askAtom("diagram") },
   ...ALERTS,
   { id: "block.frontmatter", get label() { return t("YAML Front Matter", "YAML Front Matter"); }, keywords: ["yaml", "front matter", "frontmatter", "metadata"], group: "块", act: (ctx) => ctx.session && goToFrontMatter(ctx.session) },
   { id: "block.footnote", get label() { return t("脚注", "Footnote"); }, keywords: ["footnote", "jz"], group: "块", key: "Mod-Alt-r", act: (ctx) => ctx.session && insertFootnote(ctx.session, ctx.editAtom) },
-  { id: "block.toc", get label() { return t("目录", "Table of Contents"); }, keywords: ["toc", "contents", "ml"], group: "块", glyph: "≡", slash: true, rich: insertContent({ type: "toc" }) },
-  { id: "block.paragraph", get label() { return t("正文", "Paragraph"); }, keywords: ["text", "paragraph", "zw"], group: "块", glyph: "¶", key: "Mod-0", slash: true, rich: command("setParagraph") },
+  { id: "block.toc", get label() { return t("目录", "Table of Contents"); }, keywords: ["toc", "contents", "ml"], group: "块", icon: "toc", slash: true, rich: insertContent({ type: "toc" }) },
+  { id: "block.paragraph", get label() { return t("正文", "Paragraph"); }, keywords: ["text", "paragraph", "zw"], group: "块", icon: "paragraph", key: "Mod-0", slash: true, rich: command("setParagraph") },
   heading(4),
   heading(5),
   heading(6),
