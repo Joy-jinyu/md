@@ -253,10 +253,7 @@ function toMenuItem(entry: MenuEntry): MenuItem {
         checked: c.checked,
         disabled: c.disabled,
         when: c.when,
-        onSelect: () => {
-          showWindow();
-          c.onSelect();
-        },
+        onSelect: c.onSelect,
       };
     }
   }
