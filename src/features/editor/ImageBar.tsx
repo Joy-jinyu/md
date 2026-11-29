@@ -17,8 +17,7 @@ const ALIGNS = [
   { value: "right", get label() { return t("右", "Right"); }, get name() { return t("靠右", "Align right"); } },
 ];
 
-/** 当前这一项：字前加勾、读屏名后加「当前」，不只靠字的颜色。 */
-const current = (on: boolean, label: string) => (on ? `✓ ${label}` : label);
+/** 当前一项的读屏名后加「当前」。 */
 const currentName = (on: boolean, name: string) => (on ? t(`${name}（当前）`, `${name} (current)`) : name);
 
 export function ImageBar(props: { session: RichEditorSession; revision: () => number }) {
@@ -75,7 +74,8 @@ export function ImageBar(props: { session: RichEditorSession; revision: () => nu
             {(w) => (
               <Button
                 testID={`image-width-${w()}`}
-                label={current(attr("width") === w(), w())}
+                label={w()}
+                activeIcon="check"
                 accessibilityLabel={currentName(attr("width") === w(), t(`宽度 ${w()}`, `Width ${w()}`))}
                 active={attr("width") === w()}
                 onPress={() => set("width", w())}
@@ -84,7 +84,8 @@ export function ImageBar(props: { session: RichEditorSession; revision: () => nu
           </Each>
           <Button
             testID="image-width-natural"
-            label={current(attr("width") === "", t("原始", "Original"))}
+            label={t("原始", "Original")}
+            activeIcon="check"
             accessibilityLabel={currentName(attr("width") === "", t("原始大小", "Original size"))}
             active={attr("width") === ""}
             onPress={() => set("width", null)}
@@ -97,7 +98,8 @@ export function ImageBar(props: { session: RichEditorSession; revision: () => nu
             {(a) => (
               <Button
                 testID={`image-align-${a().value}`}
-                label={current(attr("align") === a().value, a().label)}
+                label={a().label}
+                activeIcon="check"
                 accessibilityLabel={currentName(attr("align") === a().value, a().name)}
                 active={attr("align") === a().value}
                 onPress={() => set("align", attr("align") === a().value ? null : a().value)}
