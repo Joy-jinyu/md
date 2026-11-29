@@ -80,20 +80,31 @@ function timed(n: number, gen: (i: number, side: "a" | "b") => string) {
   return { ms: Date.now() - started, onlyLocal: d.local.filter((b) => b.only).length, onlyRemote: d.remote.filter((b) => b.only).length, rough: d.rough };
 }
 
-test("the worst cases stay well inside the 2-second budget and still mark only what differs", () => {
+// 下面几例各自一个 test：nsh 每次调进 JS 有 2000ms 预算，几例放在同一个同步 test 里会合算成一次调用，CI 的慢机器上合计超时被打断（2026-11-29）。
+
+test("worst case: first and last blocks differ with 4998 equal blocks between, and only those are marked", () => {
   // 首尾都不一样、中间 4998 段相同：去头尾去不掉，要靠只出现一次的块分段
   const ends = timed(5000, (i, s) => (i === 0 || i === 4999 ? `${s}${i}` : `p${i}`));
   expect([ends.onlyLocal, ends.onlyRemote, ends.rough]).toEqual([2, 2, false]);
   expect(ends.ms < 1500).toBe(true);
+});
+
+test("worst case: every block differs, all are marked and it still counts as compared", () => {
   // 全都不一样：整段标成不同就是准的，不算「没逐块比较」
   const all = timed(5000, (i, s) => `${s} para ${i}`);
   expect([all.onlyLocal, all.onlyRemote, all.rough]).toEqual([5000, 5000, false]);
   expect(all.ms < 1500).toBe(true);
+});
+
+test("worst case: 1400 blocks of 2000 characters that differ only at the end stay inside the budget", () => {
   // 每块 2000 字、只在最后几个字不同，块数在直接比的上限附近
   const long = timed(1400, (i, s) => `${"x".repeat(2000)}${String(i).padStart(5, "0")}${s}`);
   expect([long.onlyLocal, long.onlyRemote]).toEqual([1400, 1400]);
   // 这一例逐字比 280 万字，2026-11-25 机器负载 3～4 时单独量 484～508ms（另两例 45～111ms）：上限放到预算 2000ms 的一半，慢一倍就会报
   expect(long.ms < 1800).toBe(true);
+});
+
+test("worst case: one side inserted a block at the top and everything shifted, only that block is marked", () => {
   // 一边在最前面插了一段，其余整体后移
   const shifted = timed(5000, (i, s) => (s === "b" ? `p${i - 1}` : `p${i}`));
   expect([shifted.onlyLocal, shifted.onlyRemote]).toEqual([1, 1]);
