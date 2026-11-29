@@ -168,10 +168,12 @@ body {
   padding: 5px;
   margin: -5px;
 }
-.source-link svg {
+.source-link-icon {
   display: block;
   width: 15px;
   height: 15px;
+  background: currentColor;
+  mask: url("./github.svg") center / contain no-repeat;
 }
 .desk-header nav .source-link:focus-visible {
   outline-offset: 0;

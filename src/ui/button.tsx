@@ -1,6 +1,7 @@
 /** 按钮：M1 只有顶栏和链接输入用到，两种外观、一种尺寸。看起来怎样全在这里，功能代码只传 variant。 */
 import { Text, type ViewRef } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { Icon, type IconName } from "./icon";
 
 /**
  * primary：一组里唯一的默认操作（回车对应的那个）。ghost：顶栏、弹层里的安静操作。
@@ -16,6 +17,7 @@ export interface ButtonProps {
   disabled?: boolean;
   /** ghost 专用：这一项正开着（粗体已加、大纲已展开），字变成 primary 色。 */
   active?: boolean;
+  activeIcon?: IconName;
   testID?: string;
   /** 加在字上的类（格式条的 B 要粗、I 要斜）；颜色仍由 variant / active 决定。 */
   labelClass?: string;
@@ -34,7 +36,7 @@ export function Button(props: ButtonProps) {
       onPress={props.onPress}
       disabled={props.disabled}
       accessibilityLabel={props.accessibilityLabel ?? props.label}
-      class="min-h-7 flex-row items-center justify-center rounded-(--radius) px-3 transition duration-180 ease-settle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+      class="min-h-7 flex-row items-center justify-center gap-1 rounded-(--radius) px-3 transition duration-180 ease-settle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
       classList={{
         "active:scale-[0.97] motion-reduce:active:scale-100": !props.disabled,
         "opacity-45": !!props.disabled,
@@ -44,6 +46,7 @@ export function Button(props: ButtonProps) {
         "border border-input bg-background": v() === "outline" || v() === "danger",
       }}
     >
+      <If when={props.active ? props.activeIcon : undefined}>{(name) => <Icon name={name()} size={12} color="primary" />}</If>
       <Text
         style={{ numberOfLines: 1 }}
         class={`text-xs font-medium ${props.labelClass ?? ""}`}

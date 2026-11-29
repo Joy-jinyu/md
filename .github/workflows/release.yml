@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - CHANGELOG.md
+      - Makefile
       - nsh.json
       - .github/workflows/release.yml
   push:

@@ -65,8 +65,8 @@ test("a selected image is resized and aligned from its bar, written as <img>, an
   await app.press("label:宽度 50%");
   await app.press("label:居中");
   expect(await savedOnDisk(app, disk, "Alpha.md", /align/)).toBe(`# Alpha\n\n<img src="assets/${RED_NAME}" width="50%" align="center">\n\nafter\n`);
+  expect(app.texts()).toContain("50%");
   expect(app.shows("label:宽度 50%（当前）")).toBe(true);
-  expect(app.texts()).toContain("✓ 50%");
   await app.press("label:原始大小");
   await app.press("label:居中（当前）");
   expect(await savedOnDisk(app, disk, "Alpha.md", /!\[\]/)).toBe(`# Alpha\n\n![](assets/${RED_NAME})\n\nafter\n`);
