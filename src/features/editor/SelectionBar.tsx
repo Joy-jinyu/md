@@ -4,6 +4,7 @@ import { chain, command, extendMarkRange, type RichEditorSession, unsetLink } fr
 import { t } from "../../i18n";
 import { Button } from "../../ui/button";
 import { atomSource, type AtomPromptState, isAtomKind } from "./AtomPrompt";
+import { openFullView } from "./BlockFullView";
 import { commandById } from "./commands";
 import { openLink } from "./links";
 import type { LinkPromptState } from "./LinkPrompt";
@@ -110,9 +111,15 @@ export function LinkCard(props: { session: RichEditorSession; link: LinkPromptSt
   );
 }
 
-/** 选中公式、Mermaid 图、front matter、HTML 块或定义行时的操作条。 */
-export function AtomBar(props: { session: RichEditorSession; atom: AtomPromptState }) {
+/** 选中公式、Mermaid 图、front matter、HTML 块或定义行时的操作条；Mermaid 图多一个「全屏」。 */
+export function AtomBar(props: { session: RichEditorSession; atom: AtomPromptState; revision: () => number }) {
   const s = props.session;
+  const diagram = () => {
+    void props.revision();
+    const node = s.nodeAt(selectionRange(s).from);
+    const code = node?.type === "diagram" ? node.attrs?.code : null;
+    return typeof code === "string" ? code : null;
+  };
   const edit = () => {
     const { from } = selectionRange(s);
     const node = s.nodeAt(from);
@@ -125,6 +132,9 @@ export function AtomBar(props: { session: RichEditorSession; atom: AtomPromptSta
   return (
     <View testID="atom-bar" accessibilityLabel={t("块操作", "Block actions")} class={BAR}>
       <Button label={t("编辑", "Edit")} accessibilityLabel={t("编辑源码", "Edit source")} onPress={edit} />
+      <If when={diagram()}>
+        {(code) => <Button testID="diagram-full-screen" label={t("全屏", "Full screen")} accessibilityLabel={t("全屏查看图", "View diagram in full screen")} onPress={() => openFullView({ kind: "diagram", code: code() })} />}
+      </If>
       <Button label={t("删除", "Delete")} onPress={remove} />
     </View>
   );

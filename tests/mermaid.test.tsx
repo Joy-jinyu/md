@@ -2,6 +2,8 @@ import { expect, test } from "nsh/test";
 import { open } from "./fixtures/chinese-open";
 import { documentToHtml, type DiagramPicture } from "../src/doc/to-html";
 import { createDrawer, readReply, svgProblem, type Rendered } from "../src/features/editor/mermaid-queue";
+import { diagramConfig, readPalettes } from "../src/features/editor/mermaid-theme";
+import themeUrl from "../theme.json?url";
 import { phrase } from "../src/i18n";
 import { LEGACY_DOC_KEY as DOC_KEY } from "../src/store/kv";
 
@@ -192,4 +194,32 @@ test("a picture from the renderer is shown only if it is a plain SVG of a sane s
   expect(readReply("not json")).toBe(null);
   expect(readReply(JSON.stringify({ id: "1", svg: okSvg, width: 10, height: 10 }))).toBe(null);
   expect(svgProblem('<svg><path fill="url( #g)"/><use href="#n"/><text>one = 1</text></svg>', 10, 10)).toBe(null);
+});
+
+test("diagrams are drawn with Mermaid's base theme in the app's own colors from theme.json, light and dark", async () => {
+  const theme = (await (await fetch(themeUrl)).json()) as { cssVars: { light: Record<string, string>; dark: Record<string, string> } };
+  const palettes = readPalettes(theme);
+  expect(palettes).not.toBe(null);
+  if (!palettes) return;
+  const light = diagramConfig(palettes, false);
+  const dark = diagramConfig(palettes, true);
+  expect(light.theme).toBe("base");
+  expect(dark.theme).toBe("base");
+  expect(dark.darkMode).toBe(true);
+  // 不透明的角色原样用；半透明的（muted、border-strong）叠在背景上，算出的是不透明色
+  const v = light.themeVariables;
+  expect(v.primaryTextColor).toBe(theme.cssVars.light.foreground);
+  expect(v.lineColor).toBe(theme.cssVars.light["muted-foreground"]);
+  expect(dark.themeVariables.primaryTextColor).toBe(theme.cssVars.dark.foreground);
+  expect(dark.themeVariables.background).toBe(theme.cssVars.dark.background);
+  for (const color of [v.primaryColor, v.primaryBorderColor, dark.themeVariables.primaryColor, dark.themeVariables.primaryBorderColor]) expect(/^#[0-9a-f]{6}$/.test(color)).toBe(true);
+  expect(v.primaryColor).not.toBe(v.background);
+  expect(v.primaryBorderColor).not.toBe(v.primaryColor);
+  expect(v.dropShadow).toBe("none");
+});
+
+test("a theme whose colors cannot be read gives no palette", () => {
+  expect(readPalettes(null)).toBe(null);
+  expect(readPalettes({ cssVars: { light: { background: "#ffffff" } } })).toBe(null);
+  expect(readPalettes({ cssVars: { light: { background: "color-mix(in srgb, red 50%, blue)" } } })).toBe(null);
 });
