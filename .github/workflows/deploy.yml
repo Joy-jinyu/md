@@ -41,6 +41,8 @@ jobs:
         with:
           node-version: "24"
       - run: make verify
+      - name: 安装 Rust WebAssembly 目标
+        run: rustup target add wasm32-unknown-unknown
       - run: make build-web
       - name: 发布到 Cloudflare
         env:
