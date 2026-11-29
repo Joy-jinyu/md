@@ -136,7 +136,9 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     // 编辑框记的是打开时的位置，之后文档再变就可能指错块
     if (atom.isOpen() && change.revision > atom.openedAt()) atom.close();
     typed.note(selectionRange(session).head, change.revision);
-    if (convertTyped(session, typed, change.revision) === "math") atom.insert("mathBlock");
+    const typedAtom = convertTyped(session, typed, change.revision);
+    if (typedAtom === "mathBlock" || typedAtom === "diagram") atom.insert(typedAtom);
+    else if (typedAtom && typedAtom !== "done") atom.edit("rawBlock", typedAtom.footnoteAt, typedAtom.source);
     if (!ui.typewriterOn() && typed.advance(change.revision) > 0) setTimeout(follow.keepRoom, 0);
     follow.pointer.typed();
     followCaret();
