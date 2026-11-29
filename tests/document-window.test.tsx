@@ -72,6 +72,37 @@ test("reopening a window after the document was saved elsewhere loads the new te
   expect(disk.library()["Beta.md"]).toContain("then the window");
 });
 
+test("undo right after a reload does not bring back the window's old text", async () => {
+  const { app, disk } = await openSecondDocument();
+  const saved = "# Beta\n\nsaved in the main window\n";
+  disk.put("Beta.md", saved);
+  await app.rightClick("id:doc-Beta.md");
+  await app.chooseMenuItem("在新窗口打开");
+  await app.waitUntil(() => app.value("label:Markdown 源码") === saved);
+
+  await app.keyboard.press("mod+z");
+  await app.wait(1200);
+  expect(app.value("label:Markdown 源码")).toBe(saved);
+  expect(disk.library()["Beta.md"]).toBe(saved);
+});
+
+test("a reload keeps the keyboard in the find field instead of moving typing into the document", async () => {
+  const { app, disk } = await openSecondDocument();
+  await app.keyboard.press("mod+f");
+  await app.type("id:find-query", "other");
+  const saved = "# Beta\n\nanother save\n";
+  disk.put("Beta.md", saved);
+  await app.rightClick("id:doc-Beta.md");
+  await app.chooseMenuItem("在新窗口打开");
+  await app.waitUntil(() => app.value("label:Markdown 源码") === saved);
+
+  await app.keyboard.press("x");
+  await app.wait(1200);
+  expect(app.value("id:find-query")).toBe("otherx");
+  expect(app.value("label:Markdown 源码")).toBe(saved);
+  expect(disk.library()["Beta.md"]).toBe(saved);
+});
+
 test("reopening a window whose file was removed elsewhere warns and keeps the text", async () => {
   const { app, disk } = await openSecondDocument();
   const path = [...disk.files.keys()].find((key) => key.endsWith("/Beta.md"));
