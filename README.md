@@ -20,7 +20,7 @@ To run the macOS app from this repository, follow the development setup below an
 
 ## Develop locally
 
-Install nsh v0.7.0 using the version pinned in the [CI workflow](.github/workflows/deploy.yml), then add its web component. Make runs the development commands, and Node.js 24 matches CI for the gateway and sign-in Worker tests.
+Install the nsh nightly build (`curl -fsSL https://nsh.dev/install.sh | sh -s -- --nightly`, or `nsh update nightly`), as the [CI workflow](.github/workflows/deploy.yml) does, then add its web component. Make runs the development commands, and Node.js 24 matches CI for the gateway and sign-in Worker tests.
 
 ```sh
 nsh component add web

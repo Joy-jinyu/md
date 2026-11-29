@@ -4,9 +4,9 @@ import { t } from "../i18n";
 import { signal, Storage } from "nsh";
 import { cleanFileStem, dirOf } from "../doc/file-name";
 import { markdownTitle } from "../doc/title";
-import { backendTag, documentStore, missedGatewayLibrary, releaseKeys } from "./backend";
+import { backendTag, documentStore, missedGatewayLibrary, moveStoredDocument, pinBackend, releaseKeys } from "./backend";
 import { renameTracked } from "./document";
-import type { DocMeta, ReadResult } from "./document-store";
+import { type DocMeta, NameTaken, type ReadResult } from "./document-store";
 import { scopedKey } from "./kv";
 import { buryRecord, moveSyncRecord } from "./sync-store";
 
@@ -134,7 +134,27 @@ export async function renameDocument(id: string, name: string): Promise<DocMeta>
   const clean = name.trim();
   const key = fileKey(dirOf(id), clean);
   if (docs().some((d) => d.id !== id && fileKey(dirOf(d.id), d.name) === key)) throw new Error(t(`已经有一篇叫「${clean}」的文档了，换一个名字`, `A document named “${clean}” already exists. Enter a different name.`));
-  const meta = await renameTracked(id, () => documentStore.rename(id, clean));
+  return (await changeDocumentPath(id, () => documentStore.rename(id, clean))).meta;
+}
+
+/** 移动一篇；`historyMoved` 为 false 时文件已经移过去，但版本历史还留在旧路径下。 */
+export async function moveDocument(id: string, folder: string): Promise<{ meta: DocMeta; historyMoved: boolean }> {
+  const unpin = pinBackend();
+  if (!unpin) throw new Error(t("正在切换存储，请稍后再试。", "Storage is changing. Try again shortly."));
+  try {
+    const to = (folder ? `${folder}/` : "") + id.slice(dirOf(id).length);
+    const key = to.normalize("NFKC").toLowerCase();
+    if (docs().some((doc) => doc.id !== id && doc.id.normalize("NFKC").toLowerCase() === key)) {
+      throw new NameTaken(t(`文库里已经有「${to}」了`, `The library already contains “${to}”`), to);
+    }
+    return await changeDocumentPath(id, () => moveStoredDocument(id, folder), "move");
+  } finally {
+    unpin();
+  }
+}
+
+async function changeDocumentPath(id: string, change: () => Promise<DocMeta>, action?: "move"): Promise<{ meta: DocMeta; historyMoved: boolean }> {
+  const { meta, historyMoved } = await renameTracked(id, change, action);
   if (meta.id !== id) {
     // 新名字上可能留着删掉的那篇的同步记录：先挪成墓碑，这篇没有记录时也不能接着推进那个 Gist
     await buryRecord(meta.id).catch((e: unknown) => log.warn("old sync record not buried", e));
@@ -145,7 +165,7 @@ export async function renameDocument(id: string, name: string): Promise<DocMeta>
   // 文件类后端改名会换 id：列表里换掉旧的那一项，开着的是它就跟着换
   setDocs([...docs().filter((d) => d.id !== id && d.id !== meta.id), meta]);
   if (current() === id && meta.id !== id) markOpened(meta.id);
-  return meta;
+  return { meta, historyMoved };
 }
 
 /** 删掉一篇，连同它的版本历史；同步记录挪成墓碑（见 `releaseKeys`）。 */

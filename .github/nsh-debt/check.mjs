@@ -2,7 +2,7 @@
  * 逐条检查 NSH_DEBT.md 里的 nsh 债务是否还在：`node .github/nsh-debt/check.mjs`（仓库根目录跑，要装好 nsh）。
  * 每条一个探针，结果是 still（问题还在）、changed（探针看到变化，可能修好了，去核实并更新 NSH_DEBT.md）、
  * error（探针自己跑不起来）、manual（没有自动探针）。有 changed 或 error 时退出码为 1，定时 CI 因此变红。
- * 环境变量：NSH_CHANNEL（release / nightly，决定 ND-10 拿哪个 tag 比）、GITHUB_TOKEN（可选，查 GitHub 时用，免得限流）。
+ * 环境变量：NSH_CHANNEL（release / nightly，写进报告标题；有条目用 fixNotShipped 时决定拿哪个 tag 比）、GITHUB_TOKEN（可选，查 GitHub 时用，免得限流）。
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
@@ -92,10 +92,8 @@ const PROBES = {
   "ND-07": outputHas(["test", "App.test.tsx"], /capabilities\.clipboard must be a boolean/, join(HERE, "clipboard-object")),
   "ND-08": testPasses(".github/nsh-debt/probes/img-align.test.ts"),
   "ND-09": testPasses(".github/nsh-debt/probes/intl-segmenter.test.ts"),
-  "ND-10": fixNotShipped(3281),
-  "ND-11": issueOpen(3245),
-  "ND-12": issueOpen(3284),
-  "ND-13": issueOpen(3246),
+  "ND-11": manual(),
+  "ND-12": manual(),
   "ND-14": manual(),
   "ND-15": manual(),
   "ND-16": manual(),

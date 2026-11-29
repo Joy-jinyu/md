@@ -91,7 +91,7 @@ export function InlineRename(props: { doc: DocMeta; class: string }) {
       onSubmit={() => void commit("enter")}
       onBlur={() => void commit("blur")}
       submitBehavior="submit"
-      accessibilityLabel={fileBacked ? t("新文件名", "New file name") : t("新文库名", "New library name")}
+      accessibilityLabel={fileBacked ? t("新文件名", "New file name") : t("文档名称", "Document name")}
       autoCapitalize="none"
       autoCorrect={false}
       class={`min-w-0 flex-1 rounded-(--radius-sm) border border-primary bg-background px-1 text-foreground ${props.class}`}

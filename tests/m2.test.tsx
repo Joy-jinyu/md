@@ -30,6 +30,34 @@ test("a document can be written with only the slash menu: heading, then a table"
   expect(md).toContain("| --- |");
 });
 
+test("the row shortcut types into the new row and still exits a code block outside the table", async () => {
+  const app = await openDoc("| H1 | H2 |\n| --- | --- |\n| one | two |\n\n```\ncode\n```\n");
+  await app.waitFor("text:two");
+  await app.press("text:two");
+  await app.waitFor("id:table-bar");
+  await app.keyboard.press("mod+enter");
+  await app.type("label:正文", "new row");
+  await app.waitFor("text:new row");
+  await app.wait(500);
+  await app.press("text:code");
+  await app.keyboard.press("mod+enter");
+  await app.type("label:正文", "after code");
+  expect(await saved(app)).toContain("| one | two |\n| new row |  |\n\n```\ncode\n```\n\nafter code");
+});
+
+test("the table toolbar places the caret inside the inserted row and column", async () => {
+  const app = await openDoc("| H1 | H2 |\n| --- | --- |\n| one | two |\n");
+  await app.waitFor("text:two");
+  await app.press("text:two");
+  await app.waitFor("id:table-bar");
+  await app.press("id:table-table.rowBefore");
+  await app.type("label:正文", "above");
+  await app.waitFor("text:above");
+  await app.press("id:table-table.columnAfter");
+  await app.type("label:正文", "right");
+  expect(await saved(app)).toContain("| above | right |  |\n| one |  | two |");
+});
+
 test("Escape closes the slash menu and leaves the slash typed", async () => {
   const app = await openDoc("");
   await app.type("label:正文", "/");

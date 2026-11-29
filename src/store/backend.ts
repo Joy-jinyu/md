@@ -5,9 +5,10 @@
 import { log } from "../log";
 import { t } from "../i18n";
 import { signal, Storage } from "nsh";
-import { type DocumentStore, type ImageHostApi, NameTaken, type StoreChange } from "./document-store";
+import { dirOf } from "../doc/file-name";
+import { type DocMeta, type DocumentStore, type ImageHostApi, NameTaken, type StoreChange, type Version } from "./document-store";
 import { type Connect, type GatewayBackend, type GatewayLink, GatewayRefused, openGateway } from "./gateway-store";
-import { dropHistory, moveHistory, setHistoryScope } from "./history";
+import { dropHistory, moveHistory, setHistoryScope, snapshotsOf } from "./history";
 import { assetSrc, IMAGE_TYPES } from "./image-file";
 import { docsInIndexedDb, LOCAL_TAG } from "./kv";
 import { createLocalStore } from "./local-store";
@@ -80,6 +81,38 @@ export const documentStore: DocumentStore = {
   },
 };
 
+export async function moveStoredDocument(id: string, folder: string): Promise<DocMeta> {
+  const store = active;
+  if (!store.move) throw new Error(t("当前文库没有文件夹。", "This library does not have folders."));
+  const currentFolder = dirOf(id).slice(0, -1);
+  if (folder === currentFolder) throw new Error(t("文档已在这个文件夹。", "The document is already in this folder."));
+  const kind = storageKind();
+  if (kind.kind === "gateway") await kind.gateway.filePath(folder, true);
+  const source = await store.read(id);
+  if (!source) throw new Error(t("文档已不存在。", "The document no longer exists."));
+  const to = (folder ? `${folder}/` : "") + id.slice(dirOf(id).length);
+  const images = managedImageNames(source.text);
+  for (const snapshot of await snapshotsOf(id)) {
+    for (const name of managedImageNames(snapshot.text)) images.add(name);
+  }
+  for (const name of images) {
+    const src = assetSrc(name);
+    const image = await store.getAsset(id, src);
+    if (!image) continue;
+    const existing = await store.getAsset(to, src);
+    if (existing && (existing.bytes.length !== image.bytes.length || existing.bytes.some((byte, index) => byte !== image.bytes[index]))) {
+      throw new NameTaken(t(`目标文件夹已有同名图片「${name}」。`, `The destination already has a different image named “${name}”.`), to);
+    }
+    if (!existing && (await store.putAsset(to, image.bytes)) !== src) {
+      throw new Error(t(`图片「${name}」无法保留原地址。`, `The original address for “${name}” could not be preserved.`));
+    }
+  }
+  if ((await store.read(id))?.version !== source.version) {
+    throw new Error(t("文档在移动期间改了，再试一次。", "The document changed during the move. Try again."));
+  }
+  return store.move(id, folder);
+}
+
 /** 现在用的是哪种存储（设置页显示）。 */
 export const storageKind = () => chosen();
 
@@ -87,10 +120,22 @@ export const storageKind = () => chosen();
  * 「别处」在现在的存储上指什么，冲突条、回执、保存出错的说明共用（DESIGN.md「冲突条」）：
  * 浏览器本地只可能是另一个标签页；文库文件夹和网关是文件，改它的是别的程序（编辑器、同步盘，也包括开着同一个文库的另一个标签页）。
  */
-export function elsewhereWords(): { changed: string; deleted: string } {
+export function elsewhereWords(inWindow = false): { changed: string; deleted: string } {
+  if (inWindow) return { changed: t("这篇在本应用的另一个窗口里改过", "This document was edited in another Pairdown window"), deleted: elsewhereWords().deleted };
   return chosen().kind === "local"
     ? { changed: t("这篇在另一个标签页里改过", "This document was edited in another tab"), deleted: t("这篇已经在另一个标签页里删除了", "This document was deleted in another tab") }
     : { changed: t("文库里的文件被别的程序改了", "The library file was edited by another app"), deleted: t("文库里的这个文件被别的程序删除或挪走了", "The library file was deleted or moved by another app") };
+}
+
+/** 独立窗口每篇最后写成的版本：主窗口比对到的正是它时，说「另一个窗口」而不是「别的程序」。 */
+const windowWrites = new Map<string, Version>();
+
+export function noteWindowWrite(id: string, version: Version) {
+  windowWrites.set(id, version);
+}
+
+export function wroteInWindow(id: string, version: Version): boolean {
+  return windowWrites.get(id) === version;
 }
 
 /** 现在的存储能不能把外链图片转存到本地（随换后端变）。 */
@@ -177,6 +222,7 @@ type CopyOutcome = { kind: "copied"; name: string; id: string } | { kind: "same"
 
 /** 浏览器本地存的图片在正文里一律写成 `assets/<内容哈希 16 位>.<扩展名>`（local-store 的 putAsset）。 */
 const LOCAL_ASSET = new RegExp(`assets/([0-9a-f]{16}\\.(?:${Object.keys(IMAGE_TYPES).join("|")}))`, "g");
+const managedImageNames = (text: string) => new Set([...text.matchAll(LOCAL_ASSET)].map((match) => match[1]));
 
 /**
  * 建一篇。名字被内容不同的文档占着就加序号（`名字 2`、` 名字 3`……）再建；占着名字的那篇内容和它一样，算已经在了。
@@ -208,7 +254,7 @@ async function copyOne(target: DocumentStore, id: string, label: string, text: s
 async function copyImages(source: DocumentStore, target: DocumentStore, fromId: string, toId: string, text: string): Promise<number> {
   let next = text;
   let failed = 0;
-  for (const name of new Set([...text.matchAll(LOCAL_ASSET)].map((m) => m[1]))) {
+  for (const name of managedImageNames(text)) {
     try {
       const asset = await source.getAsset(fromId, assetSrc(name));
       if (!asset) continue;

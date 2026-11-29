@@ -17,6 +17,7 @@ const folders = signal<{ gateway: ReturnType<typeof gateway>; paths: string[] }>
 const expanded = signal<ReadonlySet<string>>(new Set());
 export const folderToTrash = signal<string | null>(null);
 export const newFolderParent = signal<string | null>(null);
+export const documentToMove = signal<DocMeta | null>(null);
 export const fileInfo = signal<{ path: string; name: string; size: number; updatedAt: number } | null>(null);
 
 let restored = false;
@@ -81,6 +82,12 @@ export function toggleFolder(path: string) {
   const next = new Set(expanded());
   if (next.has(path)) next.delete(path);
   else next.add(path);
+  expanded.set(next);
+}
+
+export function expandFolderPath(path: string) {
+  const next = new Set(expanded());
+  for (let folder = path; folder; folder = dirOf(folder).slice(0, -1)) next.add(folder);
   expanded.set(next);
 }
 
@@ -168,7 +175,18 @@ export function libraryMenuItems(target: LibraryMenuTarget, readPrepared?: () =>
     ] : [],
     doc ? [
       { label: t("制作副本", "Duplicate"), disabled: !!doc.problem, onSelect: () => requestLibrary({ kind: "duplicate", id: doc.id }) },
-      { testID: "doc-rename", label: t("改文库名…", "Rename…"), onSelect: () => panel.renaming.set(doc) },
+      {
+        testID: "doc-rename",
+        label: supportsFileTree() ? t("改文库名…", "Rename…") : t("重命名文档…", "Rename Document…"),
+        onSelect: () => panel.renaming.set(doc),
+      },
+      ...(IS_MACOS || actions?.folders ? [{
+        testID: "doc-move", label: t("移动到文件夹…", "Move to Folder…"), disabled: !!doc.problem,
+        onSelect: () => {
+          documentToMove.set(doc);
+          void refreshLibraryFolders();
+        },
+      }] : []),
       { testID: "doc-history", label: t("版本历史…", "Version History…"), onSelect: () => requestLibrary({ kind: "history", id: doc.id }) },
       ...(path && (IS_MACOS || actions) ? [{
         label: t("显示简介…", "Get Info…"), onSelect: () => report(async () => {

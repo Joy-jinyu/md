@@ -8,8 +8,8 @@ import { type Phrase, phrase, t } from "../../i18n";
 import { computed, effect, type JSX, lifecycle, type Signal, signal, untracked, View } from "nsh";
 import { messageOf } from "../../doc/message";
 import { configureEditorTitleBar, droppedPaths, fileLibrary, IS_MACOS, keepWindowOnClose, onOpenFiles, PROBE_GATEWAY, saveBeforeLeaving } from "../../platform";
-import { chooseBackend, elsewhereWords } from "../../store/backend";
-import { checkExternal, flush, openDocument, saveState, stashUnsaved } from "../../store/document";
+import { chooseBackend } from "../../store/backend";
+import { changedElsewhere, checkExternal, flush, openDocument, saveState, stashUnsaved } from "../../store/document";
 import { currentDocId, markOpened, refreshLibrary, startLibrary } from "../../store/library";
 import { loadShortcutOverrides, saveShortcutOverrides, type ShortcutOverrides } from "../../store/settings";
 import { recoverUnsaved } from "../../store/unsaved";
@@ -168,7 +168,7 @@ export function EditorScreen() {
   void loadShortcutOverrides()
     .then(setOverrides)
     .then(() => chooseBackend(fileLibrary(), PROBE_GATEWAY))
-    .then(() => followStoreChanges(() => void reopen().then(() => say(() => t(`${elsewhereWords().changed}，已载入最新的内容。`, `${elsewhereWords().changed}. The latest version was loaded.`), "info"))))
+    .then(() => followStoreChanges(() => void reopen().then(() => say(() => t(`${changedElsewhere()}，已载入最新的内容。`, `${changedElsewhere()}. The latest version was loaded.`), "info"))))
     .then(recoverUnsaved)
     .then((note) => note && say(note.text, note.tone))
     .then(startLibrary)
@@ -206,7 +206,7 @@ export function EditorScreen() {
     await reopen();
   };
   watchLifecycle(() => {
-    void reopen().then(() => say(() => t(`${elsewhereWords().changed}，已载入最新的内容。`, `${elsewhereWords().changed}. The latest version was loaded.`), "info"));
+    void reopen().then(() => say(() => t(`${changedElsewhere()}，已载入最新的内容。`, `${changedElsewhere()}. The latest version was loaded.`), "info"));
   });
   const notices = () => (
     <>

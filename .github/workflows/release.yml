@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - CHANGELOG.md
+      - Makefile
       - nsh.json
       - .github/workflows/release.yml
   push:
@@ -16,6 +17,11 @@ defaults:
 permissions:
   contents: read
 
+# PR 上有新提交时取消旧的运行；打 tag 的正式发布不取消
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     strategy:
@@ -27,6 +33,7 @@ jobs:
             runner: macos-15
     runs-on: ${{ matrix.runner }}
     env:
+      NSH_VERSION: nightly
       PAIRDOWN_SITE: ${{ secrets.PAIRDOWN_SITE }}
       PAIRDOWN_GITHUB_CLIENT_ID: ${{ secrets.PAIRDOWN_GITHUB_CLIENT_ID }}
       PAIRDOWN_REPO: ${{ github.repository }}
@@ -49,11 +56,10 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$version"
           fi
           echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
-      - name: 安装 nsh nightly
+      - name: 安装 nsh
         run: |
-          curl -fsSL https://nsh.dev/install.sh | sh -s -- --nightly
+          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/nsh" --version
       - name: 运行测试和类型检查
         if: matrix.target == 'verify'
         run: |

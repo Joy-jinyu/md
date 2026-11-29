@@ -95,7 +95,7 @@ function pastePlain(session: RichEditorSession) {
 }
 
 export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string) => boolean; notices?: () => JSX.Element }) {
-  const { session, keys, dump } = props.doc;
+  const { session, keys, tableKeys, dump } = props.doc;
   const ui = createUi();
   const revision = signal(session.revision);
   const stats = signal<{ title: string; counts: DocumentCounts; headings: HeadingEntry[] }>(readStats(session));
@@ -254,11 +254,15 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     const on = ui.focusOn();
     untracked(() => focusMode.sync(on));
   });
-  keys.captureKeys(capturedKeys(), (key) => {
+  const runCaptured = (key: string) => {
     const c = commandForKey(key);
     if (c) run(c);
-  });
+  };
+  keys.captureKeys(capturedKeys(), runCaptured);
   keys.capturing = true;
+  tableKeys.captureKeys(capturedKeys(true), runCaptured);
+  table.sync();
+  effect(() => { tableKeys.capturing = table.active(); });
   keys.transformPasted(dropUnsafeImages);
   bindViewKeys(run, ctx);
 
@@ -390,7 +394,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
                 <BlockHandle handle={handle} />
                 <BlockOverlays overlays={overlays} />
                 {/* 选中文字时格式条浮在选区上方，可能正落在工具条那块：先让给格式条 */}
-                <TableBar bar={table} session={session} at={bar.mode() === "selection" ? null : overlays.table()} />
+                <TableBar bar={table} session={session} run={(c) => runCommand(c, ctx)} at={bar.mode() === "selection" ? null : overlays.table()} />
                 <CaretMarker follow={follow} />
               </>
             }
