@@ -7,8 +7,11 @@
 import { cleanup, colorScheme, effect, signal, untracked, View, WebView, type WebViewRef } from "nsh";
 import { type Phrase, phrase, t } from "../../i18n";
 import mermaidUrl from "../../../assets/vendor/mermaid/mermaid.min.js?url";
+import themeUrl from "../../../theme.json?url";
 import { messageOf } from "../../doc/message";
+import { log } from "../../log";
 import { createDrawer, type DiagramRequest, readReply, type Rendered } from "./mermaid-queue";
+import { diagramConfig, type Palettes, readPalettes } from "./mermaid-theme";
 
 export type { Rendered } from "./mermaid-queue";
 
@@ -31,14 +34,13 @@ const HIDDEN = { position: "absolute", left: 0, top: 0, width: 1, height: 1, ove
 const PAGE_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'";
 
 /**
- * 渲染页的桥接脚本：收到 `{ id, code, dark }` 就画，一张画完再画下一张（mermaid.initialize 是全局的），
- * 回 `{ id, svg, width, height }` 或 `{ id, error }`。
- * strict：图里的 HTML 转义、点击回调（click … call / javascript:）不生效；htmlLabels、themeCSS、themeVariables、fontFamily 锁住（图里写 %%{init}%% 也改不了）。
+ * 渲染页的桥接脚本：收到 `{ id, code, dark, config }` 就画，一张画完再画下一张（mermaid.initialize 是全局的），
+ * 回 `{ id, svg, width, height }` 或 `{ id, error }`。`config` 是配色和排版（mermaid-theme.ts），安全相关的几项在它之后写死，盖得住它。
+ * strict：图里的 HTML 转义、点击回调（click … call / javascript:）不生效；htmlLabels、theme、darkMode、themeCSS、themeVariables、fontFamily 锁住（图里写 %%{init}%% 也改不了）。
  * SVG 原本是 width="100%"，当图片显示时量不出大小，这里按 viewBox 写回固定宽高。
  */
 const PAGE_SCRIPT = `(function () {
-  var SECURE = ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "htmlLabels", "themeCSS", "themeVariables", "fontFamily"];
-  var FONT = '"PingFang SC", -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif';
+  var SECURE = ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppressErrorRendering", "maxEdges", "htmlLabels", "themeCSS", "themeVariables", "fontFamily", "theme", "darkMode"];
   var seq = 0;
   var chain = Promise.resolve();
   function sized(svg) {
@@ -51,15 +53,16 @@ const PAGE_SCRIPT = `(function () {
     root.style.removeProperty("max-width");
     return { svg: new XMLSerializer().serializeToString(root), width: w, height: h };
   }
-  function render(code, dark) {
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, secure: SECURE, suppressErrorRendering: true, theme: dark ? "dark" : "default", darkMode: dark, fontFamily: FONT });
+  function render(code, dark, config) {
+    mermaid.initialize(Object.assign({}, config, { startOnLoad: false, securityLevel: "strict", htmlLabels: false, secure: SECURE, suppressErrorRendering: true, darkMode: dark }));
     return mermaid.render("pd-mermaid-" + (++seq), code).then(function (r) { return sized(r.svg); });
   }
   addEventListener("message", function (e) {
     var job;
     try { job = JSON.parse(e.data); } catch (err) { return; }
     if (!job || typeof job.id !== "number" || typeof job.code !== "string") return;
-    chain = chain.then(function () { return render(job.code, job.dark === true); }).then(
+    var config = job.config && typeof job.config === "object" ? job.config : { theme: job.dark === true ? "dark" : "default" };
+    chain = chain.then(function () { return render(job.code, job.dark === true, config); }).then(
       function (r) { nsh.postMessage(JSON.stringify({ id: job.id, svg: r.svg, width: r.width, height: r.height })); },
       function (err) { nsh.postMessage(JSON.stringify({ id: job.id, error: String((err && err.message) || err) })); });
   });
@@ -75,8 +78,8 @@ const pageHtml = (lib: string) =>
 
 /** 渲染页的 HTML；null 是渲染器没开着。 */
 const page = signal<string | null>(null);
-/** 拼好的渲染页（含 5.5 MB 的库文本）：只 fetch 一次，重建渲染器时直接用。 */
-let pageCache: string | null = null;
+/** 拼好的渲染页（含 5.5 MB 的库文本）和 theme.json 里的配色：只 fetch 一次，重建渲染器时直接用。 */
+let pageCache: { html: string; palettes: Palettes | null } | null = null;
 /** 每开一次、停一次渲染器加一：晚到的回调对不上就不管。 */
 let run = 0;
 let starting = false;
@@ -86,7 +89,7 @@ let view: WebViewRef | null = null;
 let loadTimer: ReturnType<typeof setTimeout> | undefined;
 
 const drawer = createDrawer({
-  post: (job) => view?.postMessage(JSON.stringify(job)),
+  post: (job) => view?.postMessage(JSON.stringify({ ...job, config: pageCache?.palettes ? diagramConfig(pageCache.palettes, job.dark) : undefined })),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (t) => clearTimeout(t),
   open: start,
@@ -110,13 +113,24 @@ function failAll(message: Phrase) {
   drawer.failAll(message);
 }
 
+/** 读不出配色时给 null：图照样画，用 mermaid 自带的 default / dark 主题（渲染页里的退路）。 */
+async function loadPalettes(): Promise<Palettes | null> {
+  try {
+    const res = await fetch(themeUrl);
+    return res.ok ? readPalettes(await res.json()) : null;
+  } catch (err) {
+    log.warn("mermaid palette unreadable", err);
+    return null;
+  }
+}
+
 async function loadPage(): Promise<string> {
   if (!(await WebView.available())) throw new Error(t("这里没有网页视图", "A web view is unavailable"));
-  if (pageCache !== null) return pageCache;
-  const res = await fetch(mermaidUrl);
+  if (pageCache !== null) return pageCache.html;
+  const [res, palettes] = await Promise.all([fetch(mermaidUrl), loadPalettes()]);
   if (!res.ok) throw new Error(t(`载入 mermaid 失败（HTTP ${res.status}）`, `Could not load Mermaid (HTTP ${res.status})`));
-  pageCache = pageHtml(await res.text());
-  return pageCache;
+  pageCache = { html: pageHtml(await res.text()), palettes };
+  return pageCache.html;
 }
 
 function start() {
@@ -154,6 +168,12 @@ export function errorLine(message: string): string {
   const lines = message.split("\n").map((l) => l.trim()).filter((l) => l !== "");
   const text = lines.length > 1 ? `${lines[0]} ${lines[lines.length - 1]}` : (lines[0] ?? t("图没画出来", "Could not render the diagram"));
   return text.length > 200 ? `${text.slice(0, 199)}…` : text;
+}
+
+/** 画好的图给读屏念的名字：「Mermaid 图：」＋第一行代码。 */
+export function diagramLabel(code: string): string {
+  const first = code.trim().split("\n")[0];
+  return t(`Mermaid 图：${first}`, `Mermaid diagram: ${first}`);
 }
 
 export type DiagramShown = { kind: "loading" } | { kind: "empty" } | { kind: "ready"; url: string; width: number; height: number } | { kind: "error"; message: Phrase };

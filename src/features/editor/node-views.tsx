@@ -10,7 +10,7 @@ import { tip } from "../../ui/tooltip";
 import { buildIndex, docIndex, footnoteLabel, noteNodeViewLayout, revealNode, revealText } from "./doc-index";
 import { columnWidth } from "./images";
 import { nodePress } from "./node-press";
-import { diagramShown } from "./mermaid";
+import { diagramLabel, diagramShown } from "./mermaid";
 import { type HeadingEntry, headingStarts, type Node } from "./outline";
 import type { AtomNodeName, AtomNodeView } from "./schema";
 
@@ -25,13 +25,16 @@ export function frontMatterSummary(yaml: string): string {
   return lines.length === 0 ? t("Front matter · 空", "Front matter · Empty") : t(`Front matter · ${lines.length} 行 · ${lines[0].trim()}`, `Front matter · ${lines.length} ${lines.length === 1 ? "line" : "lines"} · ${lines[0].trim()}`);
 }
 
-/** 块的外框：浅底、圆角；被选中时边框换成主色。`dashed` 是还没画出来、显示源码的块（Mermaid 渲染中、出错）。 */
-function Frame(props: { selected: boolean; dashed?: boolean; children: JSX.Element }) {
+/**
+ * 块的外框：浅底、圆角；被选中时边框换成主色。`dashed` 是还没画出来、显示源码的块（Mermaid 渲染中、出错）。
+ * `bare` 不要浅底（画好的 Mermaid 图：节点自己是浅底，框再垫一层就糊成一片灰）。
+ */
+function Frame(props: { selected: boolean; dashed?: boolean; bare?: boolean; children: JSX.Element }) {
   return (
     <View
       onLayout={noteNodeViewLayout}
-      class="gap-1 rounded-(--radius-sm) border bg-muted px-4 py-3"
-      classList={{ "border-primary": props.selected, "border-transparent": !props.selected && !props.dashed, "border-dashed border-border-strong": !props.selected && !!props.dashed }}
+      class="gap-1 rounded-(--radius-sm) border px-4 py-3"
+      classList={{ "bg-muted": !props.bare, "border-primary": props.selected, "border-transparent": !props.selected && !props.dashed, "border-dashed border-border-strong": !props.selected && !!props.dashed }}
     >
       {props.children}
     </View>
@@ -151,7 +154,7 @@ function DiagramView(p: RichNodeViewProps) {
               testID="diagram-image"
               src={s.url}
               role="image"
-              accessibilityLabel={t(`Mermaid 图：${code().trim().split("\n")[0]}`, `Mermaid diagram: ${code().trim().split("\n")[0]}`)}
+              accessibilityLabel={diagramLabel(code())}
               style={{ width, height: Math.round((width * s.height) / s.width) }}
             />
           </View>
@@ -179,7 +182,7 @@ function DiagramView(p: RichNodeViewProps) {
     }
   };
   return (
-    <Frame selected={p.selected} dashed={shown().kind !== "ready"}>
+    <Frame selected={p.selected} dashed={shown().kind !== "ready"} bare={shown().kind === "ready"}>
       {body()}
     </Frame>
   );
