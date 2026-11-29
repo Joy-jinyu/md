@@ -32,7 +32,7 @@ jobs:
             runner: macos-15
     runs-on: ${{ matrix.runner }}
     env:
-      NSH_VERSION: v0.7.0
+      NSH_VERSION: nightly
       PAIRDOWN_SITE: ${{ secrets.PAIRDOWN_SITE }}
       PAIRDOWN_GITHUB_CLIENT_ID: ${{ secrets.PAIRDOWN_GITHUB_CLIENT_ID }}
       PAIRDOWN_REPO: ${{ github.repository }}

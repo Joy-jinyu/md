@@ -18,7 +18,8 @@ export const EDITOR_CLASSES: RichEditorClasses = {
   placeholder: "text-faint",
   listMarker: "text-muted-foreground",
   // 上边 13 = 段落的上留白 6 + 让 16 高的框在 30 的行高里居中的 7
-  taskCheckbox: "mr-2 mt-[13px] size-4 rounded-[4px] border border-border-strong checked:ml-[5px] checked:mr-[13px] checked:mt-[14px] checked:h-[11px] checked:w-[6px] checked:rotate-45 checked:rounded-none checked:border-0 checked:border-b-2 checked:border-r-2 checked:border-primary",
+  taskCheckbox: "mr-2 mt-[13px] size-4 rounded-[4px] border border-border-strong checked:border-primary",
+  taskCheckmark: "text-primary",
   // 行、列的拖动把手：平时很淡，鼠标移上去才显出来，不抢表格边线
   tableGrip: "rounded-full bg-border-strong opacity-50 hover:bg-primary hover:opacity-100",
   nodes: {

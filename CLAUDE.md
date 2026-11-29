@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-Pairdown is a WYSIWYG Markdown editor built with nsh and TSX. It uses nsh v0.7.0, upgraded from v0.6.0 on 2026-11-25. The brand name was chosen on 2026-11-24. The repository and application ID are still `md` and `site.pairwise.md`. Web and macOS share one codebase. Documents are stored locally as Markdown text, with optional sync after signing in to GitHub. AI agents follow this file and `EXECUTION.md` for design, implementation, and verification. Get user authorization for commits and external actions.
+Pairdown is a WYSIWYG Markdown editor built with nsh and TSX. It tracks the nsh nightly build (v0.6.0 → v0.7.0 on 2026-11-25, v0.7.0 → nightly on 2026-11-29 for the table `fullWidth` and `taskCheckmark` options). The brand name was chosen on 2026-11-24. The repository and application ID are still `md` and `site.pairwise.md`. Web and macOS share one codebase. Documents are stored locally as Markdown text, with optional sync after signing in to GitHub. AI agents follow this file and `EXECUTION.md` for design, implementation, and verification. Get user authorization for commits and external actions.
 
 **Precedence in a conflict** follows this order: `EXECUTION.md` (mandatory execution rules), then `DESIGN.md` and this document, then unimplemented ideas in “Current Phase.”
 
@@ -48,7 +48,7 @@ Release      Web: make deploy-web (build-web, then publish-web: wrangler deploy 
              connect-src allowlist (see “External images” in .claude/rules/security.md).
              The local dev server (make dev-web) does not serve these headers.
              macOS: nsh package --target macos → .app.
-CI           GitHub Actions installs nsh v0.7.0 and Node 24, runs make verify (type check, app, gateway,
+CI           GitHub Actions installs the nsh nightly build and Node 24, runs make verify (type check, app, gateway,
              and Worker tests), packages the web app, and runs wrangler deploy. Repository secrets:
              PAIRDOWN_SITE, PAIRDOWN_GITHUB_CLIENT_ID, CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
 ```
