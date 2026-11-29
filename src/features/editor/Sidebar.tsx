@@ -18,6 +18,9 @@ import { sidebar } from "./ui-state";
  */
 const OVERLAY_BELOW = 720;
 
+/** macOS 抽屉的顶部一行要让开红黄绿按钮（约 77），240 宽时中间的「Documents」只剩约 53，放不下，抽屉加宽到 280。 */
+const PANEL_WIDTH = (overlay: boolean) => (overlay && IS_MACOS ? "w-[280px]" : "w-[240px]");
+
 /** 顶部那一行的输入框：边框占 1，左右内边距 7，字落在内容线上。 */
 const SEARCH_FIELD = "min-w-0 flex-1 border border-input bg-background px-[7px] text-[13px] text-foreground placeholder:text-faint focus:border-primary";
 
@@ -105,7 +108,7 @@ function Panel(props: { outline: () => JSX.Element; onPicked: () => void; overla
     <View
       testID="sidebar"
       accessibilityLabel={t("侧栏", "Sidebar")}
-      class="w-[240px] border-r border-border bg-card"
+      class={`${PANEL_WIDTH(props.overlay)} border-r border-border bg-card`}
       onMouseEnter={() => panel.pointerInside.set(true)}
       onMouseLeave={() => panel.pointerInside.set(false)}
     >
