@@ -354,7 +354,7 @@ test("the macOS library menu creates empty folders and files, copies paths, and 
   expect(app.shows("id:folder-Notes/Empty")).toBe(false);
 });
 
-test("the macOS library menu reveals documents and opens folders in Finder, focuses search, and deletes after confirming", async () => {
+test("the macOS library menu reveals documents and folders in Finder under one label, focuses search, and deletes after confirming", async () => {
   const disk = memoryFs({ "Notes/A.md": "# A\n\nbody\n", "B.md": "# B\n\nbeta words\n" });
   const runs: string[][] = [];
   let finderFails = false;
@@ -380,18 +380,18 @@ test("the macOS library menu reveals documents and opens folders in Finder, focu
   await app.rightClick("id:doc-Notes/A.md");
   await app.chooseMenuItem("文件树（树状视图）");
   await app.rightClick("id:folder-Notes");
-  await app.chooseMenuItem("在访达中打开");
+  await app.chooseMenuItem("在访达中显示");
   await app.waitUntil(() => runs.length === 2);
-  expect(runs[1]).toEqual(["/usr/bin/open", "/Users/t/Documents/Pairdown/Notes"]);
+  expect(runs[1]).toEqual(["/usr/bin/open", "-R", "/Users/t/Documents/Pairdown/Notes"]);
 
   await app.press("id:library-actions");
-  await app.chooseMenuItem("在访达中打开");
+  await app.chooseMenuItem("在访达中显示");
   await app.waitUntil(() => runs.length === 3);
-  expect(runs[2]).toEqual(["/usr/bin/open", "/Users/t/Documents/Pairdown"]);
+  expect(runs[2]).toEqual(["/usr/bin/open", "-R", "/Users/t/Documents/Pairdown"]);
 
   finderFails = true;
   await app.rightClick("id:folder-Notes");
-  await app.chooseMenuItem("在访达中打开");
+  await app.chooseMenuItem("在访达中显示");
   await app.waitFor("text:The file does not exist.");
 
   await app.rightClick("id:folder-Notes");

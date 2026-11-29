@@ -2,12 +2,13 @@
  * 选中一张图片时的操作条：第一行宽度（25 / 50 / 75 / 100% 或原始大小），第二行对齐（左 / 中 / 右）、替代文字、删除；外链图片多一个「转存到本地」。
  * 链接里的图片没有宽度和对齐（见 images.ts 的 `canResize`）。同样的操作在命令面板里也有（commands.ts 的图片命令），键盘也能用。
  */
-import { effect, keymap, signal, Text, untracked, View } from "nsh";
+import { effect, signal, Text, untracked, View } from "nsh";
 import { Input, type RichEditorSession } from "nsh/base";
 import { t } from "../../i18n";
 import { canTransfer } from "../../store/backend";
 import { Button } from "../../ui/button";
 import { altEditRequest, canResize, deleteImage, isExternalSrc, selectedImage, setImageAttr, transferImage } from "./images";
+import { EscapeCloses } from "../../ui/escape";
 
 const WIDTHS = ["25%", "50%", "75%", "100%"];
 const ALIGNS = [
@@ -19,12 +20,6 @@ const ALIGNS = [
 /** 当前这一项：字前加勾、读屏名后加「当前」，不只靠字的颜色。 */
 const current = (on: boolean, label: string) => (on ? `✓ ${label}` : label);
 const currentName = (on: boolean, name: string) => (on ? t(`${name}（当前）`, `${name} (current)`) : name);
-
-/** 替代文字输入框开着时 Esc 收起它。输入框自己的 onKeyDown 收不到 Esc（同 FindBar 的 EscapeCloses）。 */
-function EscapeCancels(props: { onEscape: () => void }) {
-  keymap.bind("escape", props.onEscape, { when: "always" });
-  return null;
-}
 
 export function ImageBar(props: { session: RichEditorSession; revision: () => number }) {
   const s = props.session;
@@ -119,7 +114,7 @@ export function ImageBar(props: { session: RichEditorSession; revision: () => nu
       </View>
       <If when={editingAlt()}>
         <View class="flex-row items-center gap-1">
-          <EscapeCancels onEscape={cancelAlt} />
+          <EscapeCloses onEscape={cancelAlt} />
           <Input
             ref={(node: { focus(): void }) => node.focus()}
             value={draft()}

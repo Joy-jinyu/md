@@ -82,9 +82,8 @@ function handlers(lib: Library, transfer: TransferDeps, maxTransfers: number, ho
     filePath: async (m) => ({ path: await lib.filePath(str(m, "path"), bool(m, "folder")) }),
     reveal: async (m) => {
       if (!CAN_REVEAL) throw new GatewayError("not-supported", "这个网关不能在访达中显示文件");
-      const folder = bool(m, "folder");
-      const path = await lib.filePath(str(m, "path"), folder);
-      await exec("/usr/bin/open", folder ? [path] : ["-R", path], { timeout: 5000 });
+      const path = await lib.filePath(str(m, "path"), bool(m, "folder"));
+      await exec("/usr/bin/open", ["-R", path], { timeout: 5000 });
       return {};
     },
     read: (m) => lib.read(str(m, "path")),

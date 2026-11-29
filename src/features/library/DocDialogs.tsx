@@ -1,6 +1,6 @@
 /** 文档面板的删除确认、新建文件夹和文件简介。放在编辑页最外层，切文档时不跟着侧栏重建。 */
 import { type Phrase, phrase, t } from "../../i18n";
-import { effect, keymap, signal, Text, untracked, View } from "nsh";
+import { effect, signal, Text, untracked, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { messageOf } from "../../doc/message";
 import { displayName } from "../../store/library";
@@ -9,17 +9,9 @@ import { returnFocusToEditor } from "../editor/ui-state";
 import { addFolder, fileInfo, folderToTrash, newFolderParent } from "./library-menu";
 import { panel, timeLabel } from "./panel-state";
 import { requestLibrary } from "./requests";
+import { EscapeCloses } from "../../ui/escape";
 
 const FIELD = "h-8 rounded-(--radius-sm) border border-input bg-background px-2 text-[13px] text-foreground placeholder:text-faint focus:border-primary";
-
-/**
- * 对话框开着时 Esc 关掉它：焦点在输入框里时，第一下 Esc 只让输入框失焦、对话框不关（2026-11-25 web host 实测），
- * 走应用级 keymap 一下就关。同 FindBar、设置对话框的 EscapeCloses。
- */
-function EscapeCloses(props: { onEscape: () => void }) {
-  keymap.bind("escape", props.onEscape, { when: "always" });
-  return null;
-}
 
 function DeleteDialog() {
   const close = () => {
@@ -42,14 +34,14 @@ function DeleteDialog() {
         {(doc) => (
           <View class="gap-3 rounded-(--radius) border border-border bg-popover p-4">
             <Text class="text-sm font-medium text-strong">{t(`删除「${displayName(doc()) || "未命名"}」？`, `Delete “${displayName(doc()) || "Untitled"}”?`)}</Text>
-            <Text class="select-text text-xs leading-5 text-muted-foreground">{t("这篇文档和它的版本历史都会从这台设备上删掉，找不回来。要留一份的话，先打开它再另存为。", "This permanently deletes the document and its version history from this device. Open it and use Save As if you want to keep a copy.")}</Text>
+            <Text class="select-text text-xs leading-5 text-muted-foreground">{t("这篇文档和它的版本历史都会从这台设备上删掉，找不回来。要留一份的话，先打开它存一份副本。", "This permanently deletes the document and its version history from this device. Open it and save a copy first if you want to keep one.")}</Text>
             <View class="flex-row justify-end gap-1">
               {/* 焦点给「取消」不给「删除这篇」：删了找不回来，回车、空格不该直接删 */}
               <Button testID="delete-cancel" label={t("取消", "Cancel")} autoFocus onPress={close} />
               <Button
                 testID="delete-now"
                 label={t("删除这篇", "Delete document")}
-                variant="primary"
+                variant="danger"
                 onPress={() => {
                   requestLibrary({ kind: "remove", id: doc().id });
                   panel.expanded.set(null);

@@ -1,7 +1,8 @@
 /** 斜杠菜单：在正文里打 `/` 弹出，接着打字过滤，上下键选，回车或 Tab 确定。 */
-import { keymap, signal, Text, View, windowSize } from "nsh";
+import { keymap, signal, Text, View } from "nsh";
 import { deleteRange, type RichEditorSession, setSuggestionOpen } from "nsh/base";
 import { t } from "../../i18n";
+import { BubbleBox } from "./bubble-box";
 import { type AppCommand, filterCommands, SLASH_COMMANDS } from "./commands";
 import { keyOf } from "./keybindings";
 import { toKeymapName } from "./keys";
@@ -67,15 +68,12 @@ export function createSlash(session: RichEditorSession, pick: (c: AppCommand) =>
 
 export type SlashState = ReturnType<typeof createSlash>;
 
-export function SlashMenu(props: { slash: SlashState }) {
+export function SlashMenu(props: { slash: SlashState; session: RichEditorSession }) {
   const s = props.slash;
   const start = () => Math.max(0, Math.min(s.index() - 3, s.items().length - VISIBLE_ROWS));
   const rows = () => s.items().slice(start(), start() + VISIBLE_ROWS);
-  // 浮层按自己的中点对齐光标；外面套一个两倍宽、不接点击的空盒子，菜单靠右，左边就正好落在光标处。
-  // 窗口放不下两倍宽时不套（宿主把浮层挪进窗口，菜单就贴着窗口左边），不然菜单右半截出了窗口
-  const roomy = () => windowSize().width >= MENU_WIDTH * 2 + 32;
   return (
-    <View style={{ pointerEvents: "box-none", width: roomy() ? MENU_WIDTH * 2 : MENU_WIDTH }} class="items-end">
+    <BubbleBox width={MENU_WIDTH} caret={props.session}>
       <View testID="slash-menu" accessibilityLabel={t("插入", "Insert")} style={{ width: MENU_WIDTH }} class="rounded-(--radius) border border-border bg-popover p-1 shadow-md">
         <Each of={rows()} key={(c) => c.id}>
           {(c) => (
@@ -96,6 +94,6 @@ export function SlashMenu(props: { slash: SlashState }) {
           )}
         </Each>
       </View>
-    </View>
+    </BubbleBox>
   );
 }

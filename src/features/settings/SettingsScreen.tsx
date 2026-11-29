@@ -1,5 +1,5 @@
 /** 设置页：整页盖住应用（编辑页在下面留着）。左栏分类、右边内容；窄屏同一套排版，左栏收成抽屉、盖在内容上。布局见 DESIGN.md「屏幕：设置」。 */
-import { type JSX, keymap, Scroll, type Signal, signal, Text, untracked, View, type ViewRef, windowSize } from "nsh";
+import { type JSX, Scroll, type Signal, signal, Text, untracked, View, type ViewRef, windowSize } from "nsh";
 import { Button as BaseButton, Dialog, Sheet } from "nsh/base";
 import { t } from "../../i18n";
 import { editorTitleBarArea, IN_BROWSER, IS_MACOS } from "../../platform";
@@ -17,21 +17,12 @@ import { createShortcutEditor, type ShortcutEditor, ShortcutsPanel } from "./Sho
 import { PROSE } from "./parts";
 import { StoragePanel } from "./StoragePanel";
 import { SyncPanel } from "./SyncPanel";
+import { EscapeCloses } from "../../ui/escape";
 
 /** 窄于这个宽度左栏不并排，收成抽屉盖在内容上（DESIGN.md「屏幕：设置」）。 */
 const NARROW = 640;
 
 const FOCUS_RING = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
-
-/**
- * 没在录键时 Esc 回到编辑页（窄屏抽屉开着时先收抽屉，见调用处）。走应用级 keymap（最新的绑定先跑），不靠 Dialog 自己的 closeOnEscape：
- * macOS 窗口里从 Cmd+, 或菜单打开时焦点还在编辑器里，第一下 Esc 被编辑器接走，要按两下才关（2026-11-25 用户实测）。
- * 录键时由 KeyRecorder 的 Esc 绑定取消录键。
- */
-function EscapeCloses(props: { onEscape: () => void }) {
-  keymap.bind("escape", props.onEscape, { when: "always" });
-  return null;
-}
 
 /** 「‹ 返回」这类回上一层的按钮：主色字，左边一个箭头。 */
 function BackButton(props: { testID: string; label: string; accessibilityLabel: string; autoFocus?: boolean; onPress: () => void }) {
@@ -170,7 +161,7 @@ function sectionBodies(ed: ShortcutEditor, show: (id: SectionId) => void, focusS
       case "gateway":
         return <GatewayPanel />;
       case "image-host":
-        return <ImageHostPanel onGoGateway={IN_BROWSER ? goGateway : undefined} />;
+        return <ImageHostPanel onGoGateway={goGateway} />;
       case "sync":
         return <SyncPanel />;
     }

@@ -136,7 +136,9 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     // 编辑框记的是打开时的位置，之后文档再变就可能指错块
     if (atom.isOpen() && change.revision > atom.openedAt()) atom.close();
     typed.note(selectionRange(session).head, change.revision);
-    if (convertTyped(session, typed, change.revision) === "math") atom.insert("mathBlock");
+    const typedAtom = convertTyped(session, typed, change.revision);
+    if (typedAtom === "mathBlock" || typedAtom === "diagram") atom.insert(typedAtom);
+    else if (typedAtom && typedAtom !== "done") atom.edit("rawBlock", typedAtom.footnoteAt, typedAtom.source);
     if (!ui.typewriterOn() && typed.advance(change.revision) > 0) setTimeout(follow.keepRoom, 0);
     follow.pointer.typed();
     followCaret();
@@ -191,6 +193,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     },
     askLink: link.show,
     askAtom: atom.insert,
+    editAtom: atom.edit,
     toggleSource: source.toggle,
     codeBlock: { chooseLanguage: overlays.chooseLanguage, copy: overlays.copy },
     images: { insert: () => void pickImages(session), transferAll: () => void transferAllImages(session) },
@@ -280,10 +283,10 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     if (ui.paletteOpen()) return undefined;
     if (link.isOpen()) return <LinkPrompt prompt={link} onAnchor={anchor} />;
     const target = atom.target();
-    if (target) return <AtomPrompt prompt={atom} kind={target.kind} />;
+    if (target) return <AtomPrompt prompt={atom} kind={target.kind} session={session} />;
     if (ui.findMode() !== null && !focused()) return undefined;
-    if (slash.isOpen()) return <SlashMenu slash={slash} />;
-    if (emoji.isOpen()) return <EmojiMenu emoji={emoji} />;
+    if (slash.isOpen()) return <SlashMenu slash={slash} session={session} />;
+    if (emoji.isOpen()) return <EmojiMenu emoji={emoji} session={session} />;
     switch (bar.mode()) {
       case "selection":
         return <FormatBar session={session} revision={revision} onLink={link.show} />;

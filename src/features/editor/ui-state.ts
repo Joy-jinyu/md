@@ -1,5 +1,5 @@
 /** 编辑页里各部件的开关：专注、打字机、命令面板、查找条每开一次编辑页建一份；侧栏跨文档保留。 */
-import { cleanup, LayoutAnimation, reduceMotion, signal } from "nsh";
+import { cleanup, effect, LayoutAnimation, reduceMotion, signal, untracked } from "nsh";
 
 /** 查找条的状态：关着、只查找、查找并替换。 */
 export type FindMode = null | "find" | "replace";
@@ -34,8 +34,15 @@ export const returnFocusToEditor = () => setTimeout(() => editorFocus?.(), 0);
 /** 瞬时浮层（快速打开、命令面板）登记的「收起」：返回刚才是不是开着。 */
 const transients = new Set<() => boolean>();
 
-export function registerTransient(close: () => boolean) {
+/** 登记一个瞬时浮层：`isOpen` 变成开着时收起其余的，同一时间只开一个，不叠着。 */
+export function registerTransient(isOpen: () => boolean, close: () => boolean) {
   transients.add(close);
+  effect(() => {
+    if (!isOpen()) return;
+    untracked(() => {
+      for (const other of transients) if (other !== close) other();
+    });
+  });
   cleanup(() => transients.delete(close));
 }
 

@@ -52,6 +52,8 @@ export interface CommandContext {
   session: RichEditorSession | null;
   askLink(): void;
   askAtom(kind: AtomKind): void;
+  /** 打开 `pos` 处原子节点的源码编辑框，里面先放着 `source`。源码视图里没有。 */
+  editAtom?(kind: AtomKind, pos: number, source: string): void;
   /** 在所见即所得和源码之间切换；只能用源码方式打开的文档是 null。 */
   toggleSource: (() => void) | null;
   /** 光标所在代码块的工具（语言、复制）；光标不在代码块里时什么也不做。源码视图里没有。 */
@@ -152,7 +154,7 @@ const BLOCKS: AppCommand[] = [
   { id: "block.mermaid", get label() { return t("Mermaid 图", "Mermaid Diagram"); }, keywords: ["mermaid", "diagram", "lct", "tu"], group: "块", glyph: "◇", slash: true, act: (ctx) => ctx.askAtom("diagram") },
   ...ALERTS,
   { id: "block.frontmatter", get label() { return t("YAML Front Matter", "YAML Front Matter"); }, keywords: ["yaml", "front matter", "frontmatter", "metadata"], group: "块", act: (ctx) => ctx.session && goToFrontMatter(ctx.session) },
-  { id: "block.footnote", get label() { return t("脚注", "Footnote"); }, keywords: ["footnote", "jz"], group: "块", key: "Mod-Alt-r", act: (ctx) => ctx.session && insertFootnote(ctx.session) },
+  { id: "block.footnote", get label() { return t("脚注", "Footnote"); }, keywords: ["footnote", "jz"], group: "块", key: "Mod-Alt-r", act: (ctx) => ctx.session && insertFootnote(ctx.session, ctx.editAtom) },
   { id: "block.toc", get label() { return t("目录", "Table of Contents"); }, keywords: ["toc", "contents", "ml"], group: "块", glyph: "≡", slash: true, rich: insertContent({ type: "toc" }) },
   { id: "block.paragraph", get label() { return t("正文", "Paragraph"); }, keywords: ["text", "paragraph", "zw"], group: "块", glyph: "¶", key: "Mod-0", slash: true, rich: command("setParagraph") },
   heading(4),
@@ -316,7 +318,7 @@ const VIEWS: AppCommand[] = [
 const FILES: AppCommand[] = [
   { id: "file.new", get label() { return t("新建文档", "New Document"); }, keywords: ["new", "create", "xjwd"], group: "文件", key: "Mod-Alt-n", act: () => requestLibrary({ kind: "create" }) },
   { id: "file.newWindow", get label() { return t("在新窗口打开当前文档", "Open Current Document in New Window"); }, keywords: ["new window", "xck"], group: "文件", act: () => withCurrentDoc(openDocumentWindow) },
-  { id: "file.reveal", get label() { return t("在访达中显示", "Show in Finder"); }, keywords: ["reveal", "finder", "zfdzxs"], group: "文件", act: () => withCurrentDoc(revealInFinder) },
+  { id: "file.reveal", get label() { return t("在访达中显示", "Reveal in Finder"); }, keywords: ["reveal", "finder", "zfdzxs"], group: "文件", act: () => withCurrentDoc(revealInFinder) },
   { id: "file.quickOpen", get label() { return t("快速打开…", "Quick Open…"); }, keywords: ["quick open", "switch", "ksdk"], group: "文件", key: "Mod-Shift-o", act: () => quickOpenOpen.set(true) },
   { id: "file.history", get label() { return t("版本历史…", "Version History…"); }, keywords: ["history", "versions", "restore", "bbls"], group: "文件", act: () => historyOpen.set(true) },
   { id: "file.sync", get label() { return t("同步…", "Sync…"); }, keywords: ["sync", "github", "gist", "tb"], group: "文件", act: () => syncOpen.set(true) },

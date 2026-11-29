@@ -7,8 +7,9 @@ import { Input, Sheet } from "nsh/base";
 import { t } from "../../i18n";
 import { DocumentsPanel } from "../library/DocumentsPanel";
 import { closeSearch, openSearch, panel, registerSearchField, setQuery, sidebarToolsHidden } from "../library/panel-state";
+import { editorTitleBarArea, IS_MACOS } from "../../platform";
 import { IconButton } from "../../ui/icon-button";
-import { SIDE_PAD, SIDE_TEXT } from "./sidebar-style";
+import { EDITOR_TITLE_ROW, SIDE_PAD, SIDE_TEXT } from "./sidebar-style";
 import { sidebar } from "./ui-state";
 
 /**
@@ -17,11 +18,14 @@ import { sidebar } from "./ui-state";
  */
 const OVERLAY_BELOW = 720;
 
+/** macOS 抽屉的顶部一行要让开红黄绿按钮（约 77），240 宽时中间的「Documents」只剩约 53，放不下，抽屉加宽到 280。 */
+const PANEL_WIDTH = (overlay: boolean) => (overlay && IS_MACOS ? "w-[280px]" : "w-[240px]");
+
 /** 顶部那一行的输入框：边框占 1，左右内边距 7，字落在内容线上。 */
-const SEARCH_FIELD = "h-7 min-w-0 flex-1 rounded-(--radius-sm) border border-input bg-background px-[7px] text-[13px] text-foreground placeholder:text-faint focus:border-primary";
+const SEARCH_FIELD = "min-w-0 flex-1 border border-input bg-background px-[7px] text-[13px] text-foreground placeholder:text-faint focus:border-primary";
 
 /** 顶部一行里的搜索框：挂上时登记「给我焦点」，由 `openSearch` 调，不靠 autoFocus。 */
-function SearchField() {
+function SearchField(props: { compact: boolean }) {
   let input: InputRef | undefined;
   registerSearchField(() => input?.focus());
   cleanup(() => registerSearchField(null));
@@ -36,6 +40,7 @@ function SearchField() {
       autoCapitalize="none"
       autoCorrect={false}
       class={SEARCH_FIELD}
+      classList={{ "h-7 rounded-(--radius-sm)": props.compact, "h-[30px] rounded-(--radius)": !props.compact }}
     />
   );
 }
@@ -44,6 +49,8 @@ function SearchField() {
  * 侧栏顶部一行（2026-11-28 用户定，照 Typora）：左边按钮在文档和大纲之间切换，中间是这一页的名字，右边搜索。
  * 搜索打开时中间换成搜索框（搜所有文档，结果在文档页），右边换成关闭。
  * `grab`：盖在正文上时，打开就把焦点移到切换按钮上：焦点留在被盖住的编辑器里的话，Esc 被编辑器吃掉，收不起侧栏（2026-11-25 web host 实测）。
+ * 盖在正文上时顶栏的开合按钮被盖住了，最左边补一个同样的「收起侧栏」，落在顶栏那个按钮的位置上（macOS 同顶栏一样让开红黄绿按钮），原地再点一下就收起。
+ * 抽屉的收起按钮保留读屏名，避免留在原处的指针触发提示、盖住下面的排序菜单。
  */
 function SidebarHeader(props: { grab: boolean }) {
   const docs = () => sidebar.tab() === "docs";
@@ -52,22 +59,28 @@ function SidebarHeader(props: { grab: boolean }) {
     sidebar.tab.set(docs() ? "outline" : "docs");
   };
   return (
-    <View class={`h-10 flex-row items-center gap-1 ${SIDE_PAD}`}>
+    <View
+      class={`flex-row items-center gap-1 ${props.grab ? `${EDITOR_TITLE_ROW} border-transparent pr-2` : `h-10 ${SIDE_PAD}`}`}
+      style={props.grab && IS_MACOS ? { paddingLeft: editorTitleBarArea().left } : undefined}
+    >
+      <If when={props.grab}>
+        <IconButton testID="sidebar-collapse" icon="sidebar" label={t("收起侧栏", "Collapse sidebar")} tooltip={false} active onPress={() => sidebar.open.set(false)} />
+      </If>
       <IconButton
         testID="sidebar-switch"
         ref={(node: ViewRef) => props.grab && node.focus()}
         icon={docs() ? "list" : "folder"}
         label={docs() ? t("切到大纲", "Show the outline") : t("切到文档", "Show the documents")}
         tooltip={docs() ? t("大纲", "Outline") : t("文档", "Documents")}
-        compact
+        compact={!props.grab}
         onPress={switchTab}
       />
       <If when={panel.searchOpen()} else={
-        <Text testID="sidebar-title" role="header" class="min-w-0 flex-1 text-center text-xs font-medium text-muted-foreground">
+        <Text testID="sidebar-title" role="header" style={{ numberOfLines: 1 }} class="min-w-0 flex-1 text-center text-xs font-medium text-muted-foreground">
           {docs() ? t("文档", "Documents") : t("大纲", "Outline")}
         </Text>
       }>
-        <SearchField />
+        <SearchField compact={!props.grab} />
       </If>
       <View
         testID="sidebar-search-slot"
@@ -80,7 +93,7 @@ function SidebarHeader(props: { grab: boolean }) {
         icon={panel.searchOpen() ? "close" : "search"}
         label={panel.searchOpen() ? t("关闭搜索", "Close search") : t("搜索所有文档", "Search all documents")}
         tooltip={panel.searchOpen() ? t("关闭搜索", "Close search") : t("搜索", "Search")}
-        compact
+        compact={!props.grab}
         onPress={() => (panel.searchOpen() ? closeSearch() : openSearch())}
       />
       </View>
@@ -95,7 +108,7 @@ function Panel(props: { outline: () => JSX.Element; onPicked: () => void; overla
     <View
       testID="sidebar"
       accessibilityLabel={t("侧栏", "Sidebar")}
-      class="w-[240px] border-r border-border bg-card"
+      class={`${PANEL_WIDTH(props.overlay)} border-r border-border bg-card`}
       onMouseEnter={() => panel.pointerInside.set(true)}
       onMouseLeave={() => panel.pointerInside.set(false)}
     >
