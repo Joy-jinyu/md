@@ -20,6 +20,8 @@ export interface RichOpened {
   session: RichEditorSession;
   /** 截获快捷键的插件，由编辑页接上处理函数。 */
   keys: RichEditorPlugin;
+  /** 只在表格内截获加行、加列的快捷键。 */
+  tableKeys: RichEditorPlugin;
   /** 写回 Markdown。 */
   dump: () => string;
   /** 换成另一份 Markdown（从源码视图切回来时用）；撤销历史不断。读不进时抛错，会话不变。 */
@@ -30,6 +32,7 @@ export interface RichOpened {
 export function openRich(markdown: string): RichOpened {
   const first = loadMarkdown(markdown);
   const keys = new RichEditorPlugin("mdKeys");
+  const tableKeys = new RichEditorPlugin("mdTableKeys");
   // 自己的插件要排在 StarterKit 的键表前面才收得到 Enter、Tab、Mod-Enter 这些键（nsh 0.6.0 实测），所以经一个高优先级的扩展挂上去
   const plugins = defineExtension({
     name: "mdPlugins",
@@ -38,6 +41,7 @@ export function openRich(markdown: string): RichOpened {
       suggestion({ key: SLASH_KEY, char: "/", anyPrefix: true, captureKeys: ["ArrowUp", "ArrowDown", "Enter", "Tab"] }),
       suggestion({ key: EMOJI_KEY, char: ":", anyPrefix: true, captureKeys: ["ArrowUp", "ArrowDown", "Enter", "Tab"] }),
       keys,
+      tableKeys,
       new RichEditorPlugin(FIND_KEY),
       new RichEditorPlugin(FOCUS_KEY),
       new RichEditorPlugin(CODE_KEY),
@@ -60,5 +64,5 @@ export function openRich(markdown: string): RichOpened {
     session.setContent(json, "json");
     origin = bindOrigin(pending, session.getJSON());
   };
-  return { session, keys, dump: () => dumpMarkdown(session.getJSON(), origin), load };
+  return { session, keys, tableKeys, dump: () => dumpMarkdown(session.getJSON(), origin), load };
 }

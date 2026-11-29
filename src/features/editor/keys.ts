@@ -12,8 +12,10 @@ export { once } from "./key-once";
 /** 现在有键、但不是纯编辑器命令的那些：要 JS 来处理。键取现在的设置，所以每次现算。 */
 const jsCommands = () => COMMANDS.filter((c) => keyOf(c) && !c.rich);
 
-/** 交给编辑器插件截下来的键（ProseMirror 写法）。 */
-export const capturedKeys = () => jsCommands().map((c) => keyOf(c) as string);
+/** 表格快捷键单独交给插件截获，表格外的同一个键可能有原生操作。 */
+export const capturedKeys = (inTable = false) => jsCommands()
+  .filter((c) => (c.group === "表格") === inTable)
+  .map((c) => keyOf(c) as string);
 
 export const commandForKey = (key: string): AppCommand | undefined => jsCommands().find((c) => keyOf(c) === key);
 

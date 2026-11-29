@@ -35,6 +35,7 @@ const libraryName = () => {
 };
 const fileBacked = () => storageKind().kind !== "local";
 const baseName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
+const localName = (doc: DocMeta) => displayName({ name: doc.name, title: "" });
 const docsIn = (folder: string | undefined) =>
   sorted(allDocs().filter((doc) => folder === undefined || dirOf(doc.id) === (folder ? `${folder}/` : "")), panel.sort());
 
@@ -64,7 +65,7 @@ function docActions(props: ListActions & { doc: DocMeta }) {
       setMenuOpen(false);
     }
   };
-  const name = () => displayName(props.doc);
+  const name = () => fileBacked() ? displayName(props.doc) : localName(props.doc);
   const renaming = () => panel.renaming()?.id === props.doc.id;
   const trigger = (always: boolean) => (
     <IconButton
@@ -82,12 +83,12 @@ function docActions(props: ListActions & { doc: DocMeta }) {
   const more = (always = false) => IS_MACOS ? trigger(always) : (
     <LibraryMenu target={target()} trigger={trigger(always)} open={expanded()} onOpenChange={({ open }) => setMenuOpen(open)} />
   );
-  return { current, expanded, open, showMenu, name, more, renaming };
+  return { current, expanded, open, showMenu, more, renaming };
 }
 
-/** 卡片第一行左边：文件类后端写所在文件夹（根目录写「Pairdown」）；浏览器本地没有文件夹，标题和文库名不同时写文库名。 */
+/** 卡片第一行左边：文件类后端写所在文件夹，浏览器本地补充与文档名称不同的正文标题。 */
 function cardPlace(doc: DocMeta): string {
-  if (!fileBacked()) return doc.title && doc.title !== doc.name ? t(`文库名：${doc.name}.md`, `Library name: ${doc.name}.md`) : "";
+  if (!fileBacked()) return doc.title === doc.name ? "" : doc.title;
   const dir = dirOf(doc.id).slice(0, -1);
   return dir ? baseName(dir) : libraryName();
 }
@@ -98,7 +99,9 @@ export function DocCard(props: ListActions & { doc: DocMeta }) {
   const problem = () => (props.doc.problem ? problemText(props.doc.problem) : null);
   const file = () => (fileBacked() ? baseName(props.doc.id) : "");
   const ext = () => DOC_EXT.exec(file())?.[0] ?? "";
-  const big = () => (fileBacked() ? file().slice(0, file().length - ext().length) : a.name()) || t("未命名", "Untitled");
+  const big = () => (fileBacked()
+    ? file().slice(0, file().length - ext().length)
+    : localName(props.doc)) || t("未命名", "Untitled");
   const excerpt = () => (props.doc.head === undefined ? "" : excerptOf(props.doc.head));
   return (
     <View class="border-b border-border pb-0.5 pt-0.5">

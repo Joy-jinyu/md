@@ -1,9 +1,11 @@
 import { expect, test } from "nsh/test";
 import { open } from "./fixtures/chinese-open";
 import { checkId } from "../src/platform/macos/file-store";
+import { historyKey } from "../src/store/history";
 import { LAST_OPENED_KEY } from "../src/store/library";
 import { bodyKey, metaKey } from "../src/store/local-store";
 import { seedLibrary } from "./fixtures/library";
+import { BLUE_NAME, BLUE_PNG, RED_NAME, RED_PNG } from "./fixtures/images";
 import { HOME, LIBRARY, memoryFs } from "./fixtures/memory-fs";
 
 const MAC = { platform: "macos" as const, width: 1280, height: 860 };
@@ -128,6 +130,11 @@ test("closing the window while the file changed elsewhere keeps the window open 
   await app.waitFor("id:conflict");
   expect(app.window("main").state()?.visible).toBe(true);
   expect(disk.library()["Alpha.md"]).toBe("# Alpha\n\nfrom another app\n");
+  await app.press("id:preview-external");
+  await app.waitFor("id:external-preview-text >> text:# Alpha\n\nfrom another app\n");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:external-preview"));
+  expect(disk.library()["Alpha.md"]).toBe("# Alpha\n\nfrom another app\n");
   await app.press("id:keep-mine");
   await app.waitUntil(() => disk.library()["Alpha.md"] === "# Alpha\n\nfirst doc mine\n", { timeout: 3000 });
   await app.window("main").pressClose();
@@ -220,7 +227,7 @@ test("renaming the open document renames its file with a clean name, and later e
   await app.rightClick(row);
   expect(app.menu()?.map((item) => item.label)).toEqual([
     "打开", "在新窗口打开", "新建文件", "新建文件夹…", "搜索", "文章（列表视图）", "文件树（树状视图）",
-    "制作副本", "改文库名…", "版本历史…", "显示简介…", "删除…", "复制文件路径", "在访达中显示",
+    "制作副本", "改文库名…", "移动到文件夹…", "版本历史…", "显示简介…", "删除…", "复制文件路径", "在访达中显示",
   ]);
   expect(app.layout(row)).toEqual(before);
   await app.chooseMenuItem("改文库名…");
@@ -235,6 +242,97 @@ test("renaming the open document renames its file with a clean name, and later e
   await app.type("label:正文", " renamed");
   await app.waitFor("text:已保存", { timeout: 3000 });
   expect(disk.library()).toEqual({ "Alpha v2.md": "# Alpha\n\nfirst doc renamed\n" });
+});
+
+test("moving an open document into an empty folder keeps its current and historical images and later edits", async () => {
+  const src = `assets/${RED_NAME}`;
+  const pastSrc = `assets/${BLUE_NAME}`;
+  const body = `# Alpha\n\n![mark](${src})\n\nfirst doc\n`;
+  const snapshots = JSON.stringify([{ at: 1700000000000, text: `# Alpha\n\n![old mark](${pastSrc})\n` }]);
+  const disk = memoryFs({ "Alpha.markdown": body, [src]: RED_PNG, [pastSrc]: BLUE_PNG });
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk, { [historyKey("Alpha.markdown", "files")]: snapshots });
+  await showDocuments(app);
+  await app.rightClick("id:doc-Alpha.markdown");
+  await app.chooseMenuItem("移动到文件夹…");
+  await app.press("id:move-folder-path-Notes");
+  await app.press("id:confirm-move-document");
+  await app.waitFor("id:doc-Notes/Alpha.markdown");
+  expect(disk.library()["Alpha.markdown"]).toBeUndefined();
+  expect(disk.library()["Notes/Alpha.markdown"]).toBe(body);
+  expect(disk.bytes(`Notes/${src}`)).toEqual([...RED_PNG]);
+  expect(disk.bytes(src)).toEqual([...RED_PNG]);
+  expect(disk.bytes(`Notes/${pastSrc}`)).toEqual([...BLUE_PNG]);
+  expect(disk.bytes(pastSrc)).toEqual([...BLUE_PNG]);
+  expect(app.storage()[historyKey("Notes/Alpha.markdown", "files")]).toBe(snapshots);
+  await app.press("text:first doc");
+  await app.keyboard.press("end");
+  await app.type("label:正文", " edited");
+  await app.waitFor("text:已保存");
+  expect(disk.library()["Notes/Alpha.markdown"]).toBe(body.replace("first doc", "first doc edited"));
+});
+
+test("moving into a folder with a document of the same name leaves both files intact", async () => {
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Notes/Alpha.md": BETA });
+  const app = await openMac(disk);
+  await showDocuments(app);
+  await app.rightClick("id:doc-Alpha.md");
+  await app.chooseMenuItem("移动到文件夹…");
+  await app.press("id:move-folder-path-Notes");
+  await app.press("id:confirm-move-document");
+  await app.waitFor("text:没能移动「Alpha」：文库里已经有「Notes/Alpha.md」了");
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Notes/Alpha.md": BETA });
+});
+
+test("a document that is a symbolic link is not moved, and the receipt says why", async () => {
+  const outside = `${HOME}/Elsewhere/Linked.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: BETA });
+  disk.link("Linked.md", outside);
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk);
+  await showDocuments(app);
+  await app.rightClick("id:doc-Linked.md");
+  await app.chooseMenuItem("移动到文件夹…");
+  await app.press("id:move-folder-path-Notes");
+  await app.press("id:confirm-move-document");
+  await app.waitFor("text:没能移动「Linked」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
+  expect(disk.files.get(outside)).toBe(BETA);
+  expect(app.shows("id:doc-Linked.md")).toBe(true);
+});
+
+test("a document inside a symbolically linked folder is not moved into the library", async () => {
+  const outside = `${HOME}/Dropbox/notes/Shared.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: BETA });
+  disk.link("Ext", `${HOME}/Dropbox/notes`);
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk);
+  await showDocuments(app);
+  await app.waitFor("id:doc-Ext/Shared.md");
+  await app.rightClick("id:doc-Ext/Shared.md");
+  await app.chooseMenuItem("移动到文件夹…");
+  await app.press("id:move-folder-path-Notes");
+  await app.press("id:confirm-move-document");
+  await app.waitFor("text:没能移动「Shared」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
+  expect(disk.files.get(outside)).toBe(BETA);
+});
+
+test("when the version history cannot follow a moved document, the receipt says it stayed behind", async () => {
+  const quota = 5 * 1024 * 1024;
+  const history = { [historyKey("Alpha.md", "files")]: JSON.stringify([{ at: 1700000000000, text: `# Alpha\n\n${"x".repeat(1_000_000)}\n` }]) };
+  const used = Object.entries(history).reduce((n, [k, v]) => n + k.length + v.length, 0);
+  const disk = memoryFs({ "Alpha.md": ALPHA });
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk, { ...history, filler: "x".repeat(quota - used - "filler".length - 300_000) });
+  await showDocuments(app);
+  await app.rightClick("id:doc-Alpha.md");
+  await app.chooseMenuItem("移动到文件夹…");
+  await app.press("id:move-folder-path-Notes");
+  await app.press("id:confirm-move-document");
+  await app.waitFor("text:已移动「Alpha」，但版本历史没能跟过去，还留在原位置。");
+  expect(disk.library()).toEqual({ "Notes/Alpha.md": ALPHA });
+  expect(app.storage()[historyKey("Alpha.md", "files")]).toBe(history[historyKey("Alpha.md", "files")]);
 });
 
 test("a file too large to save back is listed as such and does not open", async () => {

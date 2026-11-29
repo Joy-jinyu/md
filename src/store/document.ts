@@ -324,6 +324,17 @@ export function replaceDocument(text: string, expected?: Expected): Promise<Save
   });
 }
 
+export async function readConflictVersion(): Promise<string | null> {
+  const id = openId;
+  const canPreview = () => {
+    const now = state();
+    return !closed && openId === id && now.kind === "conflict" && !now.deleted;
+  };
+  if (!id || !canPreview()) return null;
+  const read = await documentStore.read(id);
+  return canPreview() ? read?.text ?? null : null;
+}
+
 /**
  * 冲突时选「保留我的」：别处那一版先存进版本历史，再用这里的内容盖过去。
  * 别处那一版存不进历史（存储满了）就不盖；这篇在别处删了就变成「已删除」的冲突。
@@ -405,18 +416,26 @@ export function checkExternal(): Promise<"same" | "reload" | "conflict"> {
  * 给一篇改名；后端用文件名当 id 时改名会换 id（网关、文件夹）。先把开着这篇没写的改动写完（不然会写到旧名字上），
  * 改成以后开着的这篇跟着换 id，版本历史和应急键也跟过去。`rename` 是真正去改名的那一步。
  */
-export function renameTracked(id: string, rename: () => Promise<DocMeta>): Promise<DocMeta> {
+export function renameTracked(id: string, rename: () => Promise<DocMeta>, action?: "move"): Promise<{ meta: DocMeta; historyMoved: boolean }> {
   return enqueue(async () => {
     const open = openId === id;
     const saved = open ? await flushNow() : OK;
-    if (!saved.ok) throw new Error(t(`这篇还有修改没存上，先不改名（${saved.error.detail}）`, `Could not rename this document because there are unsaved changes (${saved.error.detail})`));
+    if (!saved.ok) {
+      const detail = saved.error.detail;
+      throw new Error(action === "move"
+        ? t(`这篇还有修改没存上，先不移动（${detail}）`, `Could not move this document because there are unsaved changes (${detail})`)
+        : t(`这篇还有修改没存上，先不改名（${detail}）`, `Could not rename this document because there are unsaved changes (${detail})`));
+    }
     const meta = await rename();
-    if (meta.id === id) return meta;
+    if (meta.id === id) return { meta, historyMoved: true };
     // 新名字上可能留着删掉的那篇的历史：先删，这篇没有历史时也不能接着它的
     await dropHistory(meta.id).catch((e: unknown) => log.warn("old history not dropped", e));
-    await moveHistory(id, meta.id).catch((e: unknown) => log.warn("history not moved", e));
+    const historyMoved = await moveHistory(id, meta.id).then(() => true, (e: unknown) => {
+      log.warn("history not moved", e);
+      return false;
+    });
     retarget(id, meta.id);
-    return meta;
+    return { meta, historyMoved };
   });
 }
 

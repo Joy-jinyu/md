@@ -53,9 +53,9 @@ class WebTests(unittest.TestCase):
                 expect(editor).to_contain_text(second_title)
                 if not sidebar.is_visible():
                     page.get_by_test_id("toggle-sidebar").click()
-                sidebar.get_by_role("button", name=first_title, exact=True).click()
+                sidebar.get_by_role("button", name="Untitled", exact=True).click()
                 expect(editor).to_contain_text(first_title)
-                sidebar.get_by_role("button", name=second_title, exact=True).click()
+                sidebar.get_by_role("button", name="Untitled 2", exact=True).click()
                 expect(editor).to_contain_text(second_title)
             except Exception:
                 ARTIFACTS.mkdir(parents=True, exist_ok=True)
@@ -64,6 +64,50 @@ class WebTests(unittest.TestCase):
                 with suppress(Error):
                     context.tracing.stop(path=ARTIFACTS / "editor-trace.zip")
                 raise
+            finally:
+                browser.close()
+
+    def test_search_header_never_shows_title_with_search_field(self):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            try:
+                page = browser.new_page(locale="en-US", viewport={"width": 1280, "height": 860})
+                page.goto(ORIGIN)
+                expect(page.get_by_test_id("pairdown-ready")).to_be_visible()
+                sidebar = page.get_by_test_id("sidebar")
+                if not sidebar.is_visible():
+                    page.get_by_test_id("toggle-sidebar").click()
+                sidebar.get_by_test_id("sidebar-switch").click()
+                expect(sidebar.get_by_test_id("sidebar-title")).to_have_text("Outline")
+                page.evaluate("""() => {
+                    const shown = (el) => {
+                        if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+                        const box = el.getBoundingClientRect();
+                        return box.width > 0 && box.height > 0;
+                    };
+                    // 标题收起时留下一个没有字的空盒子在缩小，用户看不见；有字（Documents 或 Outline）才算露出来
+                    const titleShown = () => [...document.querySelectorAll('[data-testid=sidebar-title]')]
+                        .some((el) => shown(el) && el.textContent.trim() !== '');
+                    const searchShown = () => [...document.querySelectorAll('[data-testid=doc-search]')].some(shown);
+                    window.headerFrames = { total: 0, both: 0 };
+                    const end = performance.now() + 1000;
+                    const sample = () => {
+                        window.headerFrames.total += 1;
+                        if (titleShown() && searchShown()) window.headerFrames.both += 1;
+                        if (performance.now() < end) requestAnimationFrame(sample);
+                    };
+                    requestAnimationFrame(sample);
+                }""")
+                page.keyboard.press("ControlOrMeta+Shift+f")
+                expect(sidebar.get_by_test_id("doc-search")).to_be_visible()
+                page.wait_for_timeout(1100)
+                frames = page.evaluate("window.headerFrames")
+                self.assertGreater(frames["total"], 20)
+                self.assertEqual(frames["both"], 0)
+                expect(sidebar.get_by_test_id("sidebar-title")).to_be_hidden()
+                sidebar.get_by_test_id("sidebar-search").click()
+                expect(sidebar.get_by_test_id("sidebar-title")).to_have_text("Documents")
+                expect(sidebar.get_by_test_id("sidebar-title")).to_be_visible()
             finally:
                 browser.close()
 
