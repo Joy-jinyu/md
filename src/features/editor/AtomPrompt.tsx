@@ -5,7 +5,7 @@ import { t } from "../../i18n";
 import { Button } from "../../ui/button";
 import { BubbleBox, fitWidth } from "./bubble-box";
 import type { AtomKind } from "./commands";
-import { EscapeCancels } from "./ImageBar";
+import { EscapeCloses } from "../../ui/escape";
 import { footnoteLabel } from "./doc-index";
 import { MATH_FENCE_LINE } from "./node-views";
 
@@ -109,7 +109,7 @@ export function AtomPrompt(props: { prompt: AtomPromptState; kind: AtomKind; ses
   return (
     <BubbleBox width={fitWidth(PROMPT_WIDTH)} caret={p.target()?.pos === null ? props.session : undefined}>
       <View testID="atom-prompt" style={{ width: fitWidth(PROMPT_WIDTH) }} class="gap-2 rounded-(--radius) border border-border bg-popover p-2">
-        <EscapeCancels onEscape={p.close} />
+        <EscapeCloses onEscape={p.close} />
         <Text class="text-[11px] text-muted-foreground">{title}</Text>
         <Input
           ref={(node: { focus(): void }) => node.focus()}

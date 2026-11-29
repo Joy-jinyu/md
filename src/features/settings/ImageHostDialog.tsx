@@ -1,17 +1,12 @@
 /** 「设置图床」对话框：连着网关、还没设置图床时插图先问（editor/image-host.ts 的 `hostAsk`）。布局见 DESIGN.md「M3：图片」的「设置图床对话框」。 */
 import { t } from "../../i18n";
-import { keymap, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { Button } from "../../ui/button";
 import { type HostChoice, hostAsk } from "../editor/image-host";
 import { returnFocusToEditor } from "../editor/ui-state";
 import { ImageHostForm } from "./ImageHostForm";
-
-/** 输入框里第一下 Esc 只失焦、对话框不关（同 DocDialogs 的 EscapeCloses），走应用级 keymap 一下就关。 */
-function EscapeCloses(props: { onEscape: () => void }) {
-  keymap.bind("escape", props.onEscape, { when: "always" });
-  return null;
-}
+import { EscapeCloses } from "../../ui/escape";
 
 export function ImageHostDialog() {
   const answer = (choice: HostChoice) => {

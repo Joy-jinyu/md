@@ -208,3 +208,37 @@ test("`[^abc]` in prose stays text when there is no such footnote; one with a de
   expect(app.shows("id:footnote-ref-abc")).toBe(false);
   expect(await saved(app)).toBe("first use \\[^abc] to negate, see[^note].\n\n[^note]: N.\n");
 });
+
+test("dollars typed later in the paragraph do not turn escaped dollars earlier in it into math", async () => {
+  const app = await openDoc("see \\$HOME\\$\n");
+  await app.waitFor("text:see $HOME$");
+  await app.keyboard.press("end");
+  await typeEach(app, " cost $5-$10");
+  for (let i = 0; i < " cost $5-$10".length; i++) await app.keyboard.press("arrowleft");
+  await app.wait(100);
+  await typeEach(app, "!");
+  expect(await saved(app)).toBe("see \\$HOME\\$! cost \\$5-\\$10\n");
+});
+
+test("`[^1]` inside unfinished link text stays text", async () => {
+  const app = await openDoc("first\n\n[^1]: The note.\n");
+  await app.waitFor("text:[^1]: The note.");
+  await app.keyboard.press("mod+arrowup");
+  await app.keyboard.press("end");
+  await typeEach(app, " [see [^1] x");
+  await app.wait(100);
+  expect(app.shows("id:footnote-ref-1")).toBe(false);
+  expect(await saved(app)).toBe("first \\[see \\[^1] x\n\n[^1]: The note.\n");
+});
+
+test("a pair of backticks filled by an input method commit still becomes inline code", async () => {
+  const app = await openDoc("");
+  await typeEach(app, "``");
+  await app.keyboard.press("arrowleft");
+  await app.wait(100);
+  await app.type(BODY, "代码");
+  await app.keyboard.press("end");
+  await app.wait(100);
+  await typeEach(app, " x");
+  expect(await saved(app)).toBe("`代码` x\n");
+});

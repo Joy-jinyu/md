@@ -382,12 +382,12 @@ test("the macOS library menu reveals documents and folders in Finder under one l
   await app.rightClick("id:folder-Notes");
   await app.chooseMenuItem("在访达中显示");
   await app.waitUntil(() => runs.length === 2);
-  expect(runs[1]).toEqual(["/usr/bin/open", "/Users/t/Documents/Pairdown/Notes"]);
+  expect(runs[1]).toEqual(["/usr/bin/open", "-R", "/Users/t/Documents/Pairdown/Notes"]);
 
   await app.press("id:library-actions");
   await app.chooseMenuItem("在访达中显示");
   await app.waitUntil(() => runs.length === 3);
-  expect(runs[2]).toEqual(["/usr/bin/open", "/Users/t/Documents/Pairdown"]);
+  expect(runs[2]).toEqual(["/usr/bin/open", "-R", "/Users/t/Documents/Pairdown"]);
 
   finderFails = true;
   await app.rightClick("id:folder-Notes");

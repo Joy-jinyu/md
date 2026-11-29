@@ -1,6 +1,6 @@
 /** 文档面板的删除确认、新建文件夹和文件简介。放在编辑页最外层，切文档时不跟着侧栏重建。 */
 import { type Phrase, phrase, t } from "../../i18n";
-import { effect, keymap, signal, Text, untracked, View } from "nsh";
+import { effect, signal, Text, untracked, View } from "nsh";
 import { Dialog, Input } from "nsh/base";
 import { messageOf } from "../../doc/message";
 import { displayName } from "../../store/library";
@@ -9,17 +9,9 @@ import { returnFocusToEditor } from "../editor/ui-state";
 import { addFolder, fileInfo, folderToTrash, newFolderParent } from "./library-menu";
 import { panel, timeLabel } from "./panel-state";
 import { requestLibrary } from "./requests";
+import { EscapeCloses } from "../../ui/escape";
 
 const FIELD = "h-8 rounded-(--radius-sm) border border-input bg-background px-2 text-[13px] text-foreground placeholder:text-faint focus:border-primary";
-
-/**
- * 对话框开着时 Esc 关掉它：焦点在输入框里时，第一下 Esc 只让输入框失焦、对话框不关（2026-11-25 web host 实测），
- * 走应用级 keymap 一下就关。同 FindBar、设置对话框的 EscapeCloses。
- */
-function EscapeCloses(props: { onEscape: () => void }) {
-  keymap.bind("escape", props.onEscape, { when: "always" });
-  return null;
-}
 
 function DeleteDialog() {
   const close = () => {
