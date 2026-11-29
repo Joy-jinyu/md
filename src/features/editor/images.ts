@@ -31,13 +31,22 @@ export const isExternalSrc = (src: string) => EXTERNAL.test(src.trim());
 
 const shortUrl = (url: string) => (url.length > URL_SHOWN ? `${url.slice(0, URL_SHOWN)}…` : url);
 
-/** 正文列的宽度（点）：图片按它算百分比宽度、限制最宽。编辑器的 onLayout 更新。 */
-const column = signal(696);
-export const columnWidth = () => column();
-/** 正文列最宽 760、左右内边距各 32（editor-classes.ts 的 content）。 */
+/** 正文列（连左右内边距各 32）占编辑区的比例和最窄宽度：宽窗口占 80%，不窄于 760；编辑区不到 760 时占满（2026-11-29 用户定）。 */
+const COLUMN_SHARE = 0.8;
+const COLUMN_MIN = 760;
+const COLUMN_PADDING = 64;
+/** 编辑区宽 `area` 时正文列的外宽。 */
+export const columnOuterFor = (area: number) => Math.min(area, Math.max(COLUMN_MIN, Math.round(area * COLUMN_SHARE)));
+
+const outer = signal(COLUMN_MIN);
+/** 正文列的外宽（点，连内边距）：编辑器 content 的宽度。 */
+export const columnOuterWidth = () => outer();
+/** 正文列能放字的宽度（点）：图片按它算百分比宽度、限制最宽。 */
+export const columnWidth = () => Math.max(120, outer() - COLUMN_PADDING);
+/** 编辑器的 onLayout 报编辑区宽度，按它重算正文列。 */
 export function noteEditorWidth(width: number) {
-  const next = Math.max(120, Math.min(760, width) - 64);
-  if (next !== column()) column.set(next);
+  const next = columnOuterFor(width);
+  if (next !== outer()) outer.set(next);
 }
 
 /** 文档里的每张图：位置和地址。 */

@@ -2,6 +2,7 @@ import { expect, open as openEn, test } from "nsh/test";
 import { open } from "./fixtures/chinese-open";
 // 旧版（单篇）的正文键：存进去的那篇启动时原地成为文档库的第一篇
 import { LEGACY_DOC_KEY as DOC_KEY } from "../src/store/kv";
+import { columnOuterFor } from "../src/features/editor/images";
 
 const WEB = { platform: "web" as const, width: 1280, height: 760 };
 const openDoc = (doc: string, size: { width?: number } = {}) => open("../App.tsx", { ...WEB, ...size, storage: { [DOC_KEY]: doc } });
@@ -10,8 +11,8 @@ type App = Awaited<ReturnType<typeof openDoc>>;
 const filler = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} of filler text.`).join("\n\n");
 const lower = `# Prompt\n\n${filler}\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nAbove the formula.\n\n$$\nx^2\n$$\n\nBelow the formula.\n`;
 
-/** 正文列左边：窗口居中的 760 列，左右内边距 32。 */
-const columnLeft = (width: number) => (width - 760) / 2 + 32;
+/** 正文列左边：列居中，左右内边距 32。 */
+const columnLeft = (width: number) => (width - columnOuterFor(width)) / 2 + 32;
 
 /** 浮层左边落在光标处：光标在行首时就是正文列左边，打了 `/` 之类的字往右多几个点。 */
 function expectNear(x: number, caret: number) {

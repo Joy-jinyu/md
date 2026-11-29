@@ -17,7 +17,7 @@ import { countChars, countWords, type DocumentCounts, formatCounts } from "./cou
 import { refreshDocIndex } from "./doc-index";
 import { EDITOR_CLASSES } from "./editor-classes";
 import { ImageBar } from "./ImageBar";
-import { attachImageTarget, insertImageBytes, insertImageFiles, noteEditorWidth, pickImages, transferAllImages } from "./images";
+import { attachImageTarget, columnOuterWidth, insertImageBytes, insertImageFiles, noteEditorWidth, pickImages, transferAllImages } from "./images";
 import { createEmoji, EmojiMenu } from "./EmojiMenu";
 import { createRichFind } from "./find";
 import { createFindState, FindBar, followPendingFind } from "./FindBar";
@@ -366,6 +366,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
             editable={!source.isOn()}
             class="flex-1"
             classes={EDITOR_CLASSES}
+            styles={{ content: { width: columnOuterWidth() } }}
             onChange={changed}
             onContentSizeChange={overlays.scrolled}
             onFocus={() => focused.set(true)}
