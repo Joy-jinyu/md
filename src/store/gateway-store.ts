@@ -691,6 +691,7 @@ function gatewayStore(call: Call, known: Known, whenConnected: WhenConnected): D
       }
     },
     rename: (id, name) => renameDoc(call, known, whenConnected, id, pathFor(dirOf(id), name)),
+    move: (id, folder) => renameDoc(call, known, whenConnected, id, (folder ? `${folder}/` : "") + id.slice(dirOf(id).length)),
     async remove(id) {
       try {
         await call("remove", { path: id });

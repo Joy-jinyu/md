@@ -76,11 +76,16 @@ function SidebarHeader(props: { grab: boolean }) {
         compact={!props.grab}
         onPress={switchTab}
       />
-      <If when={panel.searchOpen()} else={
-        <Text testID="sidebar-title" role="header" style={{ numberOfLines: 1 }} class="min-w-0 flex-1 text-center text-xs font-medium text-muted-foreground">
-          {docs() ? t("文档", "Documents") : t("大纲", "Outline")}
-        </Text>
-      }>
+      <Text
+        testID="sidebar-title"
+        role="header"
+        style={{ numberOfLines: 1 }}
+        class="min-w-0 flex-1 text-center text-xs font-medium text-muted-foreground"
+        classList={{ hidden: panel.searchOpen() }}
+      >
+        {docs() ? t("文档", "Documents") : t("大纲", "Outline")}
+      </Text>
+      <If when={panel.searchOpen()}>
         <SearchField compact={!props.grab} />
       </If>
       <View

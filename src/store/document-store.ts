@@ -80,6 +80,8 @@ export interface DocumentStore {
    */
   create(name: string, text: string, folder?: string, sourceId?: string): Promise<DocMeta>;
   rename(id: string, name: string): Promise<DocMeta>;
+  /** 文档文件保持原名，移到现有的文库文件夹。浏览器本地没有文件夹。 */
+  move?(id: string, folder: string): Promise<DocMeta>;
   /** 浏览器本地连同它的图片一起删；文件类后端只删这个 .md（assets/ 里的图片可能别的文档也在用）。 */
   remove(id: string): Promise<void>;
   /**

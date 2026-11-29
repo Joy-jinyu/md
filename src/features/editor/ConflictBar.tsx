@@ -3,13 +3,62 @@
  * 或者这篇在别处删掉了，让用户选存成新文档还是放弃。都不静默覆盖、不静默丢。
  */
 import { log } from "../../log";
-import { Text, View } from "nsh";
+import { Scroll, signal, Text, View, windowSize } from "nsh";
+import { Dialog } from "nsh/base";
+import { messageOf } from "../../doc/message";
 import { t } from "../../i18n";
 import { elsewhereWords } from "../../store/backend";
-import { changedElsewhere, keepMine, type SaveResult, saveState, takeTheirs } from "../../store/document";
+import { changedElsewhere, keepMine, readConflictVersion, type SaveResult, saveState, takeTheirs } from "../../store/document";
 import { Button } from "../../ui/button";
+import { EscapeCloses } from "../../ui/escape";
 import { receipt, say } from "../library/receipt";
 import { requestLibrary } from "../library/requests";
+import { returnFocusToEditor } from "./ui-state";
+
+const PREVIEW_CHARS = 20_000;
+
+function ExternalPreview(props: { close: () => void }) {
+  const raw = signal<string | null | undefined>(undefined);
+  const problem = signal("");
+  const title = () => t("预览外部版本", "Preview external version");
+  void readConflictVersion().then(raw.set, (error: unknown) => problem.set(messageOf(error)));
+  const preview = () => {
+    const text = raw();
+    if (problem()) return t(`没能读取外部版本：${problem()}`, `Could not read the external version: ${problem()}`);
+    if (text === undefined) return t("正在读…", "Loading…");
+    if (text === null) return t("外部版本已不可用。", "The external version is no longer available.");
+    if (!text) return t("（空文档）", "(Empty document)");
+    return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS)}\n${t(`…（只预览前 ${PREVIEW_CHARS} 字）`, `… (showing the first ${PREVIEW_CHARS} characters)`)}` : text;
+  };
+  return (
+    <Dialog testID="external-preview" open animation="fade" accessibilityLabel={title()} closeOnEscape closeOnBackdropPress onOpenChange={({ open }) => !open && props.close()} backdropClass="bg-scrim" class="mx-auto mt-16 w-full max-w-[640px] px-4">
+      <EscapeCloses onEscape={props.close} />
+      <View class="overflow-hidden rounded-(--radius) border border-border bg-popover">
+        <Text class="px-4 py-3 text-sm font-medium text-strong">{title()}</Text>
+        <Scroll testID="external-preview-text" style={{ height: Math.min(280, windowSize().height * 0.45) }} class="border-y border-border bg-background">
+          <Text class="select-text px-4 py-3 font-mono text-xs leading-5 text-foreground">{preview()}</Text>
+        </Scroll>
+        <View class="flex-row justify-end px-4 py-2">
+          <Button testID="close-external-preview" label={t("关闭", "Close")} autoFocus onPress={props.close} />
+        </View>
+      </View>
+    </Dialog>
+  );
+}
+
+function ExternalPreviewControl() {
+  const open = signal(false);
+  const close = () => {
+    open.set(false);
+    returnFocusToEditor();
+  };
+  return (
+    <>
+      <Button testID="preview-external" label={t("预览外部版本", "Preview external version")} onPress={() => open.set(true)} />
+      <If when={open()}><ExternalPreview close={close} /></If>
+    </>
+  );
+}
 
 /** 选了一边没选成（被放弃的那边存不进版本历史）：冲突条还在，顶上说明原因。这篇在别处删了的话冲突条自己会换成删除的那种。 */
 function choose(pick: () => Promise<SaveResult>, done?: () => void) {
@@ -41,6 +90,7 @@ export function ConflictBar(props: { onTheirs: () => void }) {
             else={
               <>
                 <Text class="min-w-0 flex-1 select-text text-xs leading-5 text-warn">{t(`${changedElsewhere()}，和这里没存的修改冲突。选一边保留，另一边会存进版本历史。`, `${changedElsewhere()}. This conflicts with your unsaved changes. Choose which version to keep. The other will be saved in version history.`)}</Text>
+                <ExternalPreviewControl />
                 <Button testID="keep-mine" label={t("保留我的", "Keep mine")} onPress={() => choose(keepMine)} />
                 <Button testID="take-theirs" label={t("载入外面的", "Load external version")} onPress={() => choose(takeTheirs, props.onTheirs)} />
               </>
