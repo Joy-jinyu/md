@@ -16,6 +16,11 @@ defaults:
 permissions:
   contents: read
 
+# PR 上有新提交时取消旧的运行；打 tag 的正式发布不取消
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     strategy:
