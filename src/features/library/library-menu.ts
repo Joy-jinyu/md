@@ -192,7 +192,7 @@ export function libraryMenuItems(target: LibraryMenuTarget, readPrepared?: () =>
       }] : []),
       ...(reveal ? [{
         testID: "library-reveal",
-        label: doc ? t("在访达中显示", "Reveal in Finder") : t("在访达中打开", "Open in Finder"),
+        label: t("在访达中显示", "Reveal in Finder"),
         onSelect: () => report(() => reveal(destination, !doc)),
       }] : []),
     ],

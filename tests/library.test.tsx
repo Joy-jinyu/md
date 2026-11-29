@@ -401,6 +401,38 @@ test("on a narrow window Escape closes the sidebar that covers the text", async 
   await app.waitUntil(() => !app.shows("id:documents"), { timeout: 3000 });
 });
 
+test("on a narrow window the sidebar covering the top bar has its own collapse button", async () => {
+  const app = await openLibrary({}, { width: 400, height: 760 });
+  await app.waitFor("text:first doc");
+  await showDocuments(app);
+  expect(app.accessibility("id:sidebar-collapse")?.label).toBe("收起侧栏");
+  await app.press("id:sidebar-collapse");
+  await app.waitUntil(() => !app.shows("id:documents"), { timeout: 3000 });
+  await app.press("id:toggle-sidebar");
+  await app.waitFor("id:documents");
+  await app.setViewport(1280, 860);
+  await app.waitUntil(() => !app.shows("id:sidebar-collapse"), { timeout: 3000 });
+  expect(app.shows("id:documents")).toBe(true);
+});
+
+test("the delete confirmation's button is in the destructive color, not the accent", async () => {
+  const app = await openLibrary();
+  await app.waitFor("text:first doc");
+  await showDocuments(app);
+  await app.press("id:doc-more-db");
+  await app.press("id:doc-delete");
+  await app.waitFor("id:delete-now");
+  const danger = app.spanStyle("id:delete-now >> text:删除这篇").color;
+  const dangerFill = app.viewStyle("id:delete-now")?.backgroundColor;
+  await app.press("id:delete-cancel");
+  // 对照：版本历史里的主按钮「恢复这个版本」
+  await app.press("id:doc-more-da");
+  await app.press("id:doc-history");
+  await app.waitFor("id:history-restore");
+  expect(danger).not.toBe(app.spanStyle("id:history-restore >> text:恢复这个版本").color);
+  expect(dangerFill).not.toBe(app.viewStyle("id:history-restore")?.backgroundColor);
+});
+
 test("on a narrow window Escape cancels inline rename and keeps the sidebar open", async () => {
   const app = await openLibrary({}, { width: 375, height: 760 });
   await app.waitFor("text:first doc");
