@@ -43,6 +43,7 @@ nsh-debt: config ## 检查 NSH_DEBT.md 里的 nsh 债务是否还在（用本机
 # 产物多套一层应用名：dist/web/Pairdown/、dist/macos/Pairdown.app
 build-web: config ## 打包静态站到 dist/web/Pairdown/
 	$(NSH) package $(ENTRY) --target web -o dist/web
+	cp assets/vendor/lucide/LICENSE dist/web/Pairdown/LICENSE-LUCIDE
 	node scripts/web-headers.mjs dist/web/Pairdown
 	cp gateway/install.sh dist/web/Pairdown/gateway.sh
 	git rev-parse HEAD:gateway > dist/web/Pairdown/gateway.version
@@ -58,6 +59,7 @@ dev-landing: build-web ## 本机预览落地页：http://127.0.0.1:8813/lp/
 
 build-mac: config ## 打包到 dist/macos/Pairdown.app
 	$(NSH) package $(ENTRY) --target macos -o dist/macos
+	cp assets/vendor/lucide/LICENSE dist/macos/LICENSE-LUCIDE
 
 deploy-web: build-web publish-web ## 打包并发布到 Cloudflare（要先 npx wrangler login 和配好部署配置）
 

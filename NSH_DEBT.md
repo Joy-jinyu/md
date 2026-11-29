@@ -1,7 +1,7 @@
 # nsh debt
 
 Limitations and bugs in nsh that Pairdown works around. Each entry says what we do instead, how we know, and how to
-tell when it is gone. The project pins nsh v0.7.0 (`.github/workflows/deploy.yml`, `NSH_VERSION`).
+tell when it is gone. The project tracks the nsh nightly build (`NSH_VERSION: nightly` in `.github/workflows/`).
 
 ## How the check works
 
@@ -23,7 +23,7 @@ declarations `nsh check` writes to `.nsh/types/`; the state of an upstream issue
 release. The probes live under `.github/` because `nsh test .` skips hidden directories, so `make test` never runs them.
 
 Every `### ND-…` heading here must have a probe entry in `check.mjs` (`manual` counts), and the other way round; the
-script reports a mismatch as an error.
+script reports a mismatch as an error. IDs are not reused after an entry is removed.
 
 ## Entries
 
@@ -106,36 +106,26 @@ script reports a mismatch as an error.
 - **When it changes**: Chinese word selection gets the engine's segmenter without code changes; drop the fallback
   if it is no longer needed.
 
-### ND-10 Test files of an app with a Rust nshm run one at a time
-
-- **Workaround**: The switch to `nsh-icon` waits on the local branch `feat/nsh-icon`: with it, the suite takes about
-  3 minutes instead of 30 seconds.
-- **Evidence**: Fixed upstream in [longbridge/nsh#3281](https://github.com/longbridge/nsh/pull/3281), merged
-  2026-11-25; not in v0.7.1.
-- **Probe**: Whether the PR's merge commit is in the latest release (or in `nightly`, for the nightly run).
-- **When it changes**: Upgrade nsh locally and in CI, then land `feat/nsh-icon`.
-
 ### ND-11 Cmd+Shift+Z does not reach the keymap on macOS
 
 - **Impact**: Probably redo in the editor on macOS. **Not reproduced in Pairdown yet.**
-- **Evidence**: Upstream [longbridge/nsh#3245](https://github.com/longbridge/nsh/issues/3245).
-- **Probe**: The issue is open.
-- **When it changes**: Check redo in a macOS window.
+- **Evidence**: Upstream [longbridge/nsh#3245](https://github.com/longbridge/nsh/issues/3245), closed by
+  [#3319](https://github.com/longbridge/nsh/pull/3319) on 2026-11-26: in the nightly the project tracks, not in v0.7.2.
+- **Probe**: Manual. A headless test cannot show it.
+- **When it changes**: Run the repro from #3245, or press Cmd+Shift+Z after an edit in the editor, with
+  `nsh test --target macos`; when redo works, remove this entry.
 
 ### ND-12 A copy cannot keep the document's structure
 
 - **Impact**: Possibly copy and "copy as Markdown" (`src/features/editor/copy-markdown.ts`). **Not reproduced in
   Pairdown yet.**
-- **Evidence**: Upstream [longbridge/nsh#3284](https://github.com/longbridge/nsh/issues/3284).
-- **Probe**: The issue is open.
-- **When it changes**: Recheck copying a selection that spans blocks.
-
-### ND-13 In headless tests, `clear` does not empty a code `Editor`
-
-- **Impact**: Tests of the source view. **Not reproduced in Pairdown yet.**
-- **Evidence**: Upstream [longbridge/nsh#3246](https://github.com/longbridge/nsh/issues/3246).
-- **Probe**: The issue is open.
-- **When it changes**: Simplify source-view tests that work around it, if any.
+- **Evidence**: Upstream [longbridge/nsh#3284](https://github.com/longbridge/nsh/issues/3284), closed by
+  [#3307](https://github.com/longbridge/nsh/pull/3307), [#3348](https://github.com/longbridge/nsh/pull/3348) and
+  [#3358](https://github.com/longbridge/nsh/pull/3358) on 2026-11-26: in the nightly, not in v0.7.2.
+- **Probe**: Manual. Headless runs put nothing on the clipboard for Cmd+C in the editor (`null` on v0.7.2 and the
+  nightly, 2026-11-29).
+- **When it changes**: Copy a selection that spans a list and a paragraph in a macOS window and in a browser, then
+  remove this entry.
 
 ### ND-14 One file write is limited to 8 MiB
 
@@ -168,7 +158,7 @@ script reports a mismatch as an error.
 - **Impact**: Rust is required; the first test run built the runner in about 3 min 20 s and the first web package
   took about 4 min. On macOS the web package needed `CC_wasm32_unknown_unknown` pointed at Homebrew's LLVM `clang`,
   because Apple's `clang` has no wasm32 target (2026-11-25).
-- **Probe**: Manual. Time `make build-web` with `nsh-icon` on a clean machine and in CI.
+- **Probe**: Manual. Time `make build-web` with `nsh-icon` (PR #40) on a clean machine and in CI.
 
 ### ND-19 The web build is large
 

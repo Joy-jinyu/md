@@ -6,7 +6,7 @@ import { beginSwitch, chooseBackend, documentStore, gatewayRefusal, missedGatewa
 import { flush, markChanged, openDocument, saveState } from "../src/store/document";
 import { addSnapshot, historyKey, setHistoryScope, snapshotsOf } from "../src/store/history";
 import { openGateway } from "../src/store/gateway-store";
-import { createDocument, LAST_OPENED_KEY, markOpened, renameDocument, startLibrary } from "../src/store/library";
+import { createDocument, LAST_OPENED_KEY, markOpened, moveDocument, renameDocument, startLibrary } from "../src/store/library";
 import { recoverUnsaved, stashesElsewhere, writeStash } from "../src/store/unsaved";
 import { fakeGateway } from "./fixtures/fake-gateway";
 
@@ -195,4 +195,20 @@ test("creating a file with an explicit library folder uses the connected gateway
     ["Draft.md", "root"],
     ["notes/nested/Draft 2.md", "nested"],
   ]);
+});
+
+test("moving a gateway document keeps its name and version history", async () => {
+  const gw = fakeGateway({ "Draft.markdown": "the draft\n" });
+  gw.state.raw.filePath = '{"type":"reply","id":$id,"ok":true,"result":{"path":"/Notes/empty"}}';
+  await chooseBackend(null, true, gw.connect);
+  await startLibrary();
+  await addSnapshot("Draft.markdown", "earlier draft\n");
+
+  const { meta: moved, historyMoved } = await moveDocument("Draft.markdown", "empty");
+
+  expect(moved.id).toBe("empty/Draft.markdown");
+  expect(historyMoved).toBe(true);
+  expect([...gw.docs]).toEqual([["empty/Draft.markdown", "the draft\n"]]);
+  expect((await snapshotsOf(moved.id)).map((version) => version.text)).toEqual(["earlier draft\n"]);
+  expect(await snapshotsOf("Draft.markdown")).toEqual([]);
 });

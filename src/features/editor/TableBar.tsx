@@ -4,7 +4,7 @@ import type { RichEditorSession } from "nsh/base";
 import { t } from "../../i18n";
 import type { IconName } from "../../ui/icon";
 import { IconButton } from "../../ui/icon-button";
-import { COMMANDS } from "./commands";
+import { type AppCommand, COMMANDS } from "./commands";
 import type { Rect } from "./selection";
 
 const TABLE_COMMANDS = COMMANDS.filter((c) => c.group === "表格");
@@ -40,7 +40,7 @@ export type TableBarState = ReturnType<typeof createTableBar>;
  * 放进 RichEditor 的 contentLayer，贴在表格正上方、和表格左边对齐（2026-11-28 用户要求：交互就在表格附近，用图标放得下）。
  * 表格上面本来就留着这道空位，工具条出现、消失都不挡上一段、不让正文跳动。
  */
-export function TableBar(props: { bar: TableBarState; session: RichEditorSession; at: { rect: Rect } | null }) {
+export function TableBar(props: { bar: TableBarState; session: RichEditorSession; run: (command: AppCommand) => void; at: { rect: Rect } | null }) {
   return (
     <If when={props.bar.active() ? props.at : null}>
       {(at) => (
@@ -58,8 +58,7 @@ export function TableBar(props: { bar: TableBarState; session: RichEditorSession
                   label={c().label}
                   compact
                   onPress={() => {
-                    const rich = c().rich;
-                    if (rich) props.session.run(rich);
+                    props.run(c());
                     props.session.focus();
                   }}
                 />

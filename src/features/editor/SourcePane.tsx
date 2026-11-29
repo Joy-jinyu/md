@@ -1,5 +1,5 @@
 /** 源码编辑框，和接在它上面的查找引擎（用编辑器自带的查找）。源码视图和只能用源码打开的文档共用。 */
-import { keymap, signal, View } from "nsh";
+import { cleanup, keymap, signal, View } from "nsh";
 import { Editor, type EditorCommand, type EditorRef, type EditorSearch } from "nsh/base";
 import { t } from "../../i18n";
 import { SOURCE_MOVE_KEYS } from "../../platform";
@@ -13,6 +13,7 @@ export function createSourceFind() {
   const search = signal<EditorSearch | undefined>(undefined);
   const result = signal<FindResult>(NO_RESULT);
   let ref: EditorRef | null = null;
+  let focused = false;
   const engine: FindEngine = {
     search(q) {
       search.set(q && q.query !== "" ? { ...q } : undefined);
@@ -28,6 +29,11 @@ export function createSourceFind() {
     engine,
     search,
     ref: () => ref,
+    /** 编辑框现在有没有键盘焦点。 */
+    focused: () => focused,
+    setFocused: (next: boolean) => {
+      focused = next;
+    },
     attach: (next: EditorRef | null) => {
       ref = next;
     },
@@ -47,31 +53,44 @@ function bindMoveKeys(find: SourceFind): () => void {
   return keymap.bind(handlers, { when: "always" });
 }
 
-export function SourcePane(props: { text: string; find: SourceFind; onChange: (text: string) => void; onReady?: (ref: EditorRef) => void }) {
+/** `autoFocus` 默认 true；重建编辑框时焦点在别处（查找框）就传 false，不抢走正在打的字。 */
+export function SourcePane(props: { text: string; find: SourceFind; onChange: (text: string) => void; onReady?: (ref: EditorRef) => void; autoFocus?: boolean }) {
   let unbind: (() => void) | null = null;
+  let mine: EditorRef | null = null;
   const release = () => {
     unbind?.();
     unbind = null;
   };
+  // 编辑框被拿掉时不一定先收到 onBlur：Home/End 的绑定在这里解开；焦点标记只在 find 还指着自己时才清，新编辑框可能已经接上
+  cleanup(() => {
+    release();
+    if (props.find.ref() === mine) props.find.setFocused(false);
+  });
   return (
     <View class="flex-1">
       <Editor
         testID="source-editor"
         ref={(ref: EditorRef) => {
+          mine = ref;
           props.find.attach(ref);
           props.onReady?.(ref);
         }}
         defaultValue={props.text}
-        onChange={({ value }) => props.onChange(value)}
+        // 已被换掉的旧编辑框迟到的改动不算数
+        onChange={({ value }) => props.find.ref() === mine && props.onChange(value)}
         search={props.find.search()}
         onSearchChange={({ result }) => props.find.report(result)}
         onFocus={() => {
           release();
           unbind = bindMoveKeys(props.find);
+          props.find.setFocused(true);
         }}
-        onBlur={release}
+        onBlur={() => {
+          release();
+          if (props.find.ref() === mine) props.find.setFocused(false);
+        }}
         language="markdown"
-        autoFocus
+        autoFocus={props.autoFocus ?? true}
         softWrap
         lineNumbers={false}
         fontSize={14}

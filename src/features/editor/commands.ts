@@ -1,10 +1,6 @@
 /** 编辑页的全部命令：斜杠菜单、命令面板、快捷键都从这一张表取。 */
 import { colorScheme, setColorScheme, signal } from "nsh";
 import {
-  addColumnAfter,
-  addColumnBefore,
-  addRowAfter,
-  addRowBefore,
   command,
   deleteColumn,
   deleteRow,
@@ -39,6 +35,7 @@ import { runHeadingStep } from "./heading-step";
 import { altEditRequest, canResize, deleteImage, selectedImage, setImageAttr } from "./images";
 import { goToFrontMatter, insertFootnote } from "./insert-meta";
 import { insertRule } from "./insert-rule";
+import { insertTableCell } from "./insert-table-cell";
 import { openLink } from "./links";
 import { selectFormat, selectLine, selectWord } from "./select";
 import { sidebar, type SidebarTab, toggleSidebar, type Ui } from "./ui-state";
@@ -230,13 +227,13 @@ const EDITS: AppCommand[] = [
   ...IMAGE_EDITS,
 ];
 
-/** 光标不在表格里时这些命令什么也不做（编辑器命令返回 false，键会落到别的绑定上）。 */
+/** 光标不在表格里时让键落到编辑器自己的绑定上。 */
 const TABLES: AppCommand[] = [
-  { id: "table.rowBefore", get label() { return t("上方加行", "Insert Row Above"); }, keywords: ["row above", "sfjh"], group: "表格", rich: addRowBefore() },
-  { id: "table.rowAfter", get label() { return t("下方加行", "Insert Row Below"); }, keywords: ["row below", "xfjh"], group: "表格", key: "Mod-Enter", rich: addRowAfter() },
+  { id: "table.rowBefore", get label() { return t("上方加行", "Insert Row Above"); }, keywords: ["row above", "sfjh"], group: "表格", act: ({ session }) => session && insertTableCell(session, "row", "before") },
+  { id: "table.rowAfter", get label() { return t("下方加行", "Insert Row Below"); }, keywords: ["row below", "xfjh"], group: "表格", key: "Mod-Enter", act: ({ session }) => session && insertTableCell(session, "row", "after") },
   { id: "table.deleteRow", get label() { return t("删行", "Delete Row"); }, keywords: ["delete row", "sh"], group: "表格", key: "Mod-Shift-Backspace", rich: deleteRow() },
-  { id: "table.columnBefore", get label() { return t("左侧加列", "Insert Column Left"); }, keywords: ["column left", "zcjl"], group: "表格", rich: addColumnBefore() },
-  { id: "table.columnAfter", get label() { return t("右侧加列", "Insert Column Right"); }, keywords: ["column right", "ycjl"], group: "表格", rich: addColumnAfter() },
+  { id: "table.columnBefore", get label() { return t("左侧加列", "Insert Column Left"); }, keywords: ["column left", "zcjl"], group: "表格", act: ({ session }) => session && insertTableCell(session, "column", "before") },
+  { id: "table.columnAfter", get label() { return t("右侧加列", "Insert Column Right"); }, keywords: ["column right", "ycjl"], group: "表格", act: ({ session }) => session && insertTableCell(session, "column", "after") },
   { id: "table.deleteColumn", get label() { return t("删列", "Delete Column"); }, keywords: ["delete column", "sl"], group: "表格", rich: deleteColumn() },
   { id: "table.delete", get label() { return t("删表", "Delete Table"); }, keywords: ["delete table", "sb"], group: "表格", rich: deleteTable() },
 ];

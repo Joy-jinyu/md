@@ -1,8 +1,8 @@
 {
   "name": "Pairdown",
   "id": "site.pairwise.md",
-  "version": "0.1.0",
-  "build": 1,
+  "version": "0.1.1",
+  "build": 2,
   "icon": {
     "macos": "assets/icon/icon-macos.png",
     "web": "assets/icon/icon.png"
@@ -37,9 +37,5 @@
   "web": {
     "base": "/",
     "connect": ["127.0.0.1:7341"]
-  },
-  "dependencies": {
-    "nsh-icon": "^0.2.2",
-    "nsh-icon-lucide": "^0.2.2"
   }
 }

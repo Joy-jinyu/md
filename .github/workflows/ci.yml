@@ -11,6 +11,9 @@ concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+env:
+  NSH_VERSION: nightly
+
 jobs:
   verify:
     name: 类型检查和测试
@@ -23,11 +26,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: 安装 nsh nightly
+      - name: 安装 nsh
         run: |
-          curl -fsSL https://nsh.dev/install.sh | sh -s -- --nightly
+          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/nsh" --version
           "$HOME/.local/bin/nsh" component add web
       - run: make verify
 
@@ -46,17 +48,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: 安装 nsh nightly
+      - name: 安装 nsh
         run: |
-          curl -fsSL https://nsh.dev/install.sh | sh -s -- --nightly
+          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/nsh" --version
           "$HOME/.local/bin/nsh" component add web
-      - name: 安装 WebAssembly 构建工具链
-        run: |
-          rustup target add wasm32-unknown-unknown
-          sudo apt-get update
-          sudo apt-get install -y llvm
       - run: make build-web
       - uses: actions/setup-python@v5
         with:
