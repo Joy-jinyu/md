@@ -7,7 +7,7 @@
 import { log } from "../log";
 import { t } from "../i18n";
 import { signal } from "nsh";
-import { documentStore, elsewhereWords } from "./backend";
+import { documentStore, elsewhereWords, wroteInWindow } from "./backend";
 import type { DocMeta, Version, WriteResult } from "./document-store";
 import { addSnapshot, dropHistory, makeRoom, moveHistory, noteSaved } from "./history";
 import { isQuotaError } from "./kv";
@@ -36,7 +36,7 @@ export type SaveState =
 export type SaveResult = { ok: true } | { ok: false; error: SaveError };
 
 const OK: SaveResult = { ok: true };
-const CONFLICT = (): SaveResult => ({ ok: false, error: { quota: false, conflict: true, deleted: false, detail: t(`${elsewhereWords().changed}，和这里没存的修改冲突`, `${elsewhereWords().changed} and conflicts with your unsaved edits`) } });
+const CONFLICT = (): SaveResult => ({ ok: false, error: { quota: false, conflict: true, deleted: false, detail: t(`${changedElsewhere()}，和这里没存的修改冲突`, `${changedElsewhere()} and conflicts with your unsaved edits`) } });
 const DELETED = (): SaveResult => ({ ok: false, error: { quota: false, conflict: false, deleted: true, detail: elsewhereWords().deleted } });
 
 /** 冲突时选了一边，但被放弃的那一边存不进版本历史（存储满了）：这时什么都不动。 */
@@ -61,8 +61,13 @@ let held = false;
 /** 上次没写成、但不知道到底落没落盘的内容（网关在回复之前断了）：存储里正好是它，就是自己写的，不算别处改过。 */
 let attempted: string | null = null;
 let queue: Promise<unknown> = Promise.resolve();
+/** 最近一次比对到的别处那一版，是不是本应用的独立窗口写的。 */
+let fromWindow = false;
 
 export const saveState = () => state();
+
+/** 冲突条、回执里说「别处改过」的那半句：分清是本应用的另一个窗口还是别的程序。 */
+export const changedElsewhere = () => elsewhereWords(fromWindow).changed;
 
 function enqueue<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job, job);
@@ -200,6 +205,7 @@ async function flushNow(): Promise<SaveResult> {
       const now = await documentStore.read(id);
       // 上次写进去了、只是回复丢了（断线）：存储里和这里一字不差，就当已经存好了
       if (now?.text === text) return adopt(id, now.version, text);
+      fromWindow = now !== null && wroteInWindow(id, now.version);
       produce = produce ?? next;
       return conflict(now === null);
     }
@@ -375,6 +381,7 @@ export function checkExternal(): Promise<"same" | "reload" | "conflict"> {
       return "conflict";
     }
     if (now.version === base) return "same";
+    fromWindow = wroteInWindow(id, now.version);
     // 断线前写进去了、只是没收到回复：是自己写的那一版。还有没写的改动就接着存
     if (now.text === attempted) {
       adopt(id, now.version, now.text);
