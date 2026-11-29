@@ -16,7 +16,7 @@ import { SIDE_LIST, SIDE_PAD, SIDE_ROW, SIDE_TEXT } from "../editor/sidebar-styl
 import { libraryView, refreshLibraryFolders, restoreLibraryView, showNativeLibraryMenu, supportsFileTree } from "./library-menu";
 import { LibraryMenu } from "./LibraryMenu";
 import { DocCards, LibraryTree, type ListActions, RIGHT_INSET } from "./LibraryRows";
-import { openSearch, panel, sidebarToolsHidden } from "./panel-state";
+import { docListOffset, keepDocListOffset, openSearch, panel, sidebarToolsHidden } from "./panel-state";
 import { requestLibrary } from "./requests";
 import type { SearchResult } from "./search";
 
@@ -92,7 +92,7 @@ export function DocumentsPanel(props: { onPicked: () => void }) {
 
 function DocList(props: ListActions) {
   return (
-    <Scroll class="flex-1">
+    <Scroll class="flex-1" contentOffset={{ y: docListOffset() }} onScroll={({ offset }) => keepDocListOffset(offset.y)}>
       <If when={allDocs().length > 0 || (supportsFileTree() && libraryView() === "tree")} else={<Text class={`pt-1 ${SIDE_TEXT}`}>{t("还没有文档。点「+」新建一篇。", "No documents yet. Select + to create one.")}</Text>}>
         <View class={SIDE_LIST}>
           <If when={supportsFileTree() && libraryView() === "tree"} else={<DocCards {...props} />}>
