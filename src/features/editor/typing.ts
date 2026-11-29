@@ -40,7 +40,7 @@ const NOT_AFTER_MATH = /[\d$]/;
 const FOOTNOTE_REF = /(?:^|[^\\])\[\^([^\]\s]+)\]([^:]?)$/;
 const FOOTNOTE_DEF = /^\[\^[^\]\s]+\]: $/;
 
-/** 要数个数的亲手打的字：反引号、`$`、`]`。 */
+/** 要记下位置的亲手打的字：反引号、`$`、`]`。 */
 const COUNTED = "`$]";
 
 /** 记最近多少次修订的光标位置：够从 onChange 往回找到它上一次修订就行。 */
@@ -55,22 +55,35 @@ const REMEMBERED = 16;
 export function createTypedTracker() {
   const heads = new Map<number, number>();
   /**
-   * 反引号、`$`、`]` 各自在哪个文本块里亲手打过几个还没用掉的。只有亲手打的才拿来收尾转换：
-   * 文档里本来就有的这些字是作者转义过的字面文字（编辑器里看不到反斜杠），在它后面接着打字不能把它转掉。
+   * 当前文本块里亲手打的、还没用掉的反引号、`$`、`]` 各在哪个位置。只有亲手打的才拿来收尾转换：
+   * 文档里本来就有的这些字是作者转义过的字面文字（编辑器里看不到反斜杠），不能被后来打的字凑成一对转掉。
+   * 要记位置、不能只数个数：段尾打的 `$5-$10` 不能让段首本来就有的 `\$HOME\$` 变成公式。
    */
-  let typed: Record<string, { block: number; count: number }> = {};
-  const count = (ch: string, block: number) => (typed[ch]?.block === block ? typed[ch].count : 0);
+  let typed: { block: number; size: number; spots: { ch: string; at: number }[] } = { block: -1, size: 0, spots: [] };
+  const spotsIn = (block: number) => (typed.block === block ? typed.spots : []);
   /** 最近一次亲手打的那一个字和它所在的文本块。 */
   let last = { ch: "", block: -1 };
   return {
-    /** 在起点为 `block` 的文本块里刚亲手打了一个字 `ch`。反引号、`$`、`]` 要数个数，换了块就从头数。 */
-    typedChar(ch: string, block: number) {
-      last = { ch, block };
-      if (COUNTED.includes(ch)) typed = { ...typed, [ch]: { block, count: count(ch, block) + 1 } };
+    /**
+     * 每次文档改动先报一次光标 `head` 和所在文本块的长度：块变长了，就是光标前面刚进来了这么多字（打字、输入法上屏、粘贴），
+     * 记着的、在插入处之后的字跟着往后挪；块变短了（往后删、剪切）就全部忘掉。
+     */
+    sync(block: number, head: number, size: number) {
+      if (typed.block !== block) return;
+      const grown = size - typed.size;
+      if (grown < 0) return this.forget();
+      const spots = typed.spots.map((spot) => (spot.at >= head - grown ? { ...spot, at: spot.at + grown } : spot));
+      typed = { block, size, spots };
     },
-    /** 删了字或撤销过：之前数的亲手打的字可能已经不在了，全部忘掉。 */
+    /** 在起点为 `block`、长 `size` 的文本块里、位置 `at` 上刚亲手打了一个字 `ch`（先 `sync` 过）。换了块就从头记。 */
+    typedChar(ch: string, block: number, at: number, size: number) {
+      last = { ch, block };
+      const spots = spotsIn(block);
+      typed = { block, size, spots: COUNTED.includes(ch) ? [...spots, { ch, at }] : spots };
+    },
+    /** 删了字或撤销过：之前记的亲手打的字可能已经不在了，全部忘掉。 */
     forget() {
-      typed = {};
+      typed = { block: -1, size: 0, spots: [] };
       last = { ch: "", block: -1 };
     },
     /** 最近一次亲手打的字是不是这一块里的 `ch`；问过一次就忘掉。 */
@@ -79,11 +92,16 @@ export function createTypedTracker() {
       last = { ch: "", block: -1 };
       return was;
     },
-    /** 这一块里有没有 `n` 个亲手打的 `ch` 可用；`spend` 时用掉。 */
-    hasTyped(ch: string, block: number, n: number, spend = false) {
-      const has = count(ch, block) >= n;
-      if (has && spend) typed = { ...typed, [ch]: { block, count: count(ch, block) - n } };
-      return has;
+    /** 这一块里位置 `at` 上的 `ch` 是不是亲手打的。 */
+    typedAt(ch: string, block: number, at: number) {
+      return spotsIn(block).some((spot) => spot.ch === ch && spot.at === at);
+    },
+    /** 转换成功后报：`from`–`to` 这段换成了长 `size` 的内容，段里记着的字用掉，后面的跟着挪。总是返回 true，方便接在 `session.run` 后面。 */
+    collapse(block: number, from: number, to: number, size: number) {
+      const spots = spotsIn(block).filter((spot) => spot.at < from || spot.at >= to);
+      const delta = size - (to - from);
+      typed = { block, size: typed.size + delta, spots: spots.map((spot) => (spot.at >= to ? { ...spot, at: spot.at + delta } : spot)) };
+      return true;
     },
     /** 修订事件和 onChange 都来报：这次修订之后光标在哪。同一次修订只记第一回。 */
     note(head: number, revision: number) {
@@ -169,24 +187,24 @@ function hasCodeOrLink(session: RichEditorSession, from: number, to: number): bo
 
 /**
  * 起点为 `block` 的文本块里 `end` 之前的文字 `text` 结尾是写完的 `$式子$`：换成行内公式，和斜杠菜单「行内公式」插的是同一种节点。
- * 调用方得先确认收尾的 `$` 后面不是数字（刚打的下一个字、或者回车换了段）。两个 `$` 都得是这一块里亲手打的。
+ * 调用方得先确认收尾的 `$` 后面不是数字（刚打的下一个字、或者回车换了段）。开头和收尾的 `$` 都得是亲手打的。
  */
 function inlineMathAt(session: RichEditorSession, tracker: TypedTracker, block: number, end: number, text: string): boolean {
   const match = INLINE_MATH.exec(text);
-  if (!match || !tracker.hasTyped("$", block, 2)) return false;
+  if (!match) return false;
   const tex = match[1];
   const lead = text.slice(0, text.length - tex.length - 2);
   if (insideOpenCode(lead) || insideOpenLink(lead)) return false;
   const from = end - tex.length - 2;
+  if (!tracker.typedAt("$", block, from) || !tracker.typedAt("$", block, end - 1)) return false;
   if (from < 0 || session.textBetween(from, end, "\n") !== `$${tex}$` || hasCodeOrLink(session, from, end)) return false;
   // 插入后光标会停在公式后面：放回原处（`$式子$` 收成一个节点，往前挪 tex.length + 1 格）
   const { anchor = 0, head = anchor } = session.selection;
   const node = { type: "mathInline", attrs: { tex } };
-  tracker.hasTyped("$", block, 2, true);
   // 转换单独成一步撤销：撤销一次只退回字面的 `$式子$`，不连前面打的字一起撤掉。
   // `closeHistory$` 是 ProseMirror history 插件的键名，.nsh/types 里没写（nsh 0.7.0 实测有效，升级后看撤销用例）
   const steps = [setMeta("closeHistory$", true), deleteRange({ from, to: end }), insertContentAt(from, node), setTextSelection(head - tex.length - 1)];
-  return session.run(chain(steps));
+  return session.run(chain(steps)) && tracker.collapse(block, from, end, 1);
 }
 
 /**
@@ -222,19 +240,21 @@ function inlineMathAbove(session: RichEditorSession, tracker: TypedTracker, here
  */
 function footnoteRef(session: RichEditorSession, tracker: TypedTracker, here: Resolved, head: number, before: string): boolean {
   const match = FOOTNOTE_REF.exec(before);
-  // 收尾的 `]` 得是亲手打的：段首本来就有的 `\[^1]` 后面接着打字不转
-  if (!match || session.isActive("link") || !tracker.hasTyped("]", here.start, 1)) return false;
+  if (!match || session.isActive("link")) return false;
   const [, label, after] = match;
   const ref = `[^${label}]`;
-  if (insideOpenCode(before.slice(0, before.length - after.length - ref.length))) return false;
+  const lead = before.slice(0, before.length - after.length - ref.length);
+  // 还没写完的链接文字里的 `[^1]` 不转，同行内公式
+  if (insideOpenCode(lead) || insideOpenLink(lead)) return false;
+  const from = head - after.length - ref.length;
+  // 收尾的 `]` 得是亲手打的：段首本来就有的 `\[^1]` 后面接着打字不转
+  if (!tracker.typedAt("]", here.start, from + ref.length - 1)) return false;
   // 标签不是纯数字时，要文档里已经有它的定义才转：`[^abc]` 这种正文里的写法（比如正则）不能成了找不到定义的脚注
   if (!/^\d+$/.test(label) && !buildIndex(session.getJSON() as Node).footnotes.has(label)) return false;
-  const from = head - after.length - ref.length;
   const atStart = from === here.start && here.parent === "paragraph";
   if (atStart !== (after !== "") || session.textBetween(from, head, "\n") !== ref + after) return false;
   if (hasCodeOrLink(session, from, from + ref.length)) return false;
-  tracker.hasTyped("]", here.start, 1, true);
-  return session.run(
+  const done = session.run(
     chain([
       deleteRange({ from, to: from + ref.length }),
       setTextSelection(from),
@@ -242,6 +262,7 @@ function footnoteRef(session: RichEditorSession, tracker: TypedTracker, here: Re
       setTextSelection(from + 1 + after.length),
     ]),
   );
+  return done && tracker.collapse(here.start, from, from + ref.length, 1);
 }
 
 /**
@@ -250,10 +271,11 @@ function footnoteRef(session: RichEditorSession, tracker: TypedTracker, here: Re
  */
 function footnoteDef(session: RichEditorSession, tracker: TypedTracker, here: Resolved, head: number, before: string): number | null {
   if (!FOOTNOTE_DEF.test(before) || here.parent !== "paragraph" || here.depth !== 1 || head !== here.end) return null;
-  if (!tracker.hasTyped("]", here.start, 1, true)) return null;
+  const close = here.start + before.length - 3;
+  if (!tracker.typedAt("]", here.start, close)) return null;
   const pos = here.start - 1;
   const block = { type: "rawBlock", attrs: { src: before.trimEnd() } };
-  return session.run(insertContentAt({ from: pos, to: here.end + 1 }, block)) ? pos : null;
+  return session.run(insertContentAt({ from: pos, to: here.end + 1 }, block)) && tracker.collapse(here.start, close, close + 1, 0) ? pos : null;
 }
 
 /** 结尾是一对反引号包着的字，后面刚跟了一个不是反引号的字。 */
@@ -266,12 +288,12 @@ const CLOSED_CODE = /`([^`\n]+)`[^`]$/;
  */
 function closedCode(session: RichEditorSession, tracker: TypedTracker, here: Resolved, head: number, before: string): boolean {
   const match = CLOSED_CODE.exec(before);
-  if (!match || !tracker.hasTyped("`", here.start, 2) || insideOpenCode(before.slice(0, match.index))) return false;
+  if (!match || insideOpenCode(before.slice(0, match.index))) return false;
   const from = head - match[0].length;
   if (from < 0 || session.textBetween(from, head, "\n") !== match[0]) return false;
   const close = from + 1 + match[1].length;
-  tracker.hasTyped("`", here.start, 2, true);
-  return session.run(
+  if (!tracker.typedAt("`", here.start, from) || !tracker.typedAt("`", here.start, close)) return false;
+  const done = session.run(
     chain([
       deleteRange({ from: close, to: close + 1 }),
       deleteRange({ from, to: from + 1 }),
@@ -280,6 +302,7 @@ function closedCode(session: RichEditorSession, tracker: TypedTracker, here: Res
       setTextSelection(close),
     ]),
   );
+  return done && tracker.collapse(here.start, close, close + 1, 0) && tracker.collapse(here.start, from, from + 1, 0);
 }
 
 /** 顶层一段只写了 `$$`，回车后光标在紧跟着的空段里：删掉那一段，交给公式编辑框。 */
@@ -314,8 +337,9 @@ export function convertTyped(session: RichEditorSession, tracker: TypedTracker, 
   // 输入法组字中的字还没进文档；重做栈不空说明这次改动是撤销出来的
   if (session.composing || session.redoDepth > 0) return null;
   const { anchor = 0, head = anchor } = session.selection;
-  if (anchor !== head) return null;
   const here = resolve(session, head);
+  tracker.sync(here.start, head, here.end - here.start);
+  if (anchor !== head) return null;
   if (advance < 1 && mermaidFence(session, here, tracker.moved(revision))) return "diagram";
   if (session.isActive("codeBlock") || session.isActive("code")) return null;
   if (here.parentOffset === 0 && (advance === 2 || advance === 4)) {
@@ -325,7 +349,7 @@ export function convertTyped(session: RichEditorSession, tracker: TypedTracker, 
   if (here.parent !== "paragraph" && here.parent !== "heading") return null;
   const before = session.textBetween(here.start, head, "\n");
   if (advance !== 1) return inlineMathAfterInsert(session, tracker, here, head, before) ? "done" : null;
-  tracker.typedChar(before.slice(-1), here.start);
+  tracker.typedChar(before.slice(-1), here.start, head - 1, here.end - here.start);
   const footnoteAt = footnoteDef(session, tracker, here, head, before);
   if (footnoteAt !== null) return { footnoteAt, source: before };
   const converted =
