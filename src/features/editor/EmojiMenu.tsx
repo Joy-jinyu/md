@@ -1,7 +1,8 @@
 /** emoji 补全：在行首或空白后打 `:` 再打两个以上字母时弹出，上下键选，回车或 Tab 插入 emoji 字符本身。 */
-import { signal, Text, View, windowSize } from "nsh";
+import { signal, Text, View } from "nsh";
 import { chain, deleteRange, insertText, type RichEditorSession, setSuggestionOpen } from "nsh/base";
 import { t } from "../../i18n";
+import { BubbleBox } from "./bubble-box";
 import { type EmojiItem, matchEmoji } from "./emoji";
 import { EMOJI_KEY } from "./rich-session";
 
@@ -74,13 +75,10 @@ export type EmojiState = ReturnType<typeof createEmoji>;
 /** 菜单宽度。 */
 const MENU_WIDTH = 220;
 
-export function EmojiMenu(props: { emoji: EmojiState }) {
+export function EmojiMenu(props: { emoji: EmojiState; session: RichEditorSession }) {
   const e = props.emoji;
-  // 和斜杠菜单一样：浮层按中点对齐光标，套一个两倍宽的空盒子让菜单左边落在光标处；
-  // 窗口放不下两倍宽时不套（宿主把浮层挪进窗口，菜单就贴着窗口左边），不然菜单右半截出了窗口
-  const roomy = () => windowSize().width >= MENU_WIDTH * 2 + 32;
   return (
-    <View style={{ pointerEvents: "box-none", width: roomy() ? MENU_WIDTH * 2 : MENU_WIDTH }} class="items-end">
+    <BubbleBox width={MENU_WIDTH} caret={props.session}>
       <View testID="emoji-menu" accessibilityLabel={t("插入 emoji", "Insert emoji")} style={{ width: MENU_WIDTH }} class="rounded-(--radius) border border-border bg-popover p-1 shadow-md">
         <Each of={e.items()} key={(item) => item.name}>
           {(item) => (
@@ -98,6 +96,6 @@ export function EmojiMenu(props: { emoji: EmojiState }) {
           )}
         </Each>
       </View>
-    </View>
+    </BubbleBox>
   );
 }
