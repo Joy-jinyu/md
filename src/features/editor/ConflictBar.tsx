@@ -6,7 +6,7 @@ import { log } from "../../log";
 import { Text, View } from "nsh";
 import { t } from "../../i18n";
 import { elsewhereWords } from "../../store/backend";
-import { keepMine, type SaveResult, saveState, takeTheirs } from "../../store/document";
+import { changedElsewhere, keepMine, type SaveResult, saveState, takeTheirs } from "../../store/document";
 import { Button } from "../../ui/button";
 import { receipt, say } from "../library/receipt";
 import { requestLibrary } from "../library/requests";
@@ -40,7 +40,7 @@ export function ConflictBar(props: { onTheirs: () => void }) {
             when={c().deleted}
             else={
               <>
-                <Text class="min-w-0 flex-1 select-text text-xs leading-5 text-warn">{t(`${elsewhereWords().changed}，和这里没存的修改冲突。选一边保留，另一边会存进版本历史。`, `${elsewhereWords().changed}. This conflicts with your unsaved changes. Choose which version to keep. The other will be saved in version history.`)}</Text>
+                <Text class="min-w-0 flex-1 select-text text-xs leading-5 text-warn">{t(`${changedElsewhere()}，和这里没存的修改冲突。选一边保留，另一边会存进版本历史。`, `${changedElsewhere()}. This conflicts with your unsaved changes. Choose which version to keep. The other will be saved in version history.`)}</Text>
                 <Button testID="keep-mine" label={t("保留我的", "Keep mine")} onPress={() => choose(keepMine)} />
                 <Button testID="take-theirs" label={t("载入外面的", "Load external version")} onPress={() => choose(takeTheirs, props.onTheirs)} />
               </>
