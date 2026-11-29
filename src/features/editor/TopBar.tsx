@@ -16,6 +16,7 @@ import { quickOpenOpen } from "../library/requests";
 import { settingsOpen } from "../settings/open";
 import { SyncButton } from "../sync/SyncButton";
 import { toggleAppearance } from "./commands";
+import { EDITOR_TITLE_ROW } from "./sidebar-style";
 import { sidebar, toggleSidebar, type Ui } from "./ui-state";
 
 /** 顶栏上的视图开关；只能用源码打开的文档没有这些。 */
@@ -90,7 +91,7 @@ function MacToolbar(props: TopBarProps) {
           testID="macos-title-toolbar"
           accessibilityLabel={t("编辑工具栏", "Editor toolbar")}
           style={{ paddingLeft: editorTitleBarArea().left }}
-          class="min-h-10 flex-row items-center gap-2 border-b border-border bg-card pr-3"
+          class={`${EDITOR_TITLE_ROW} flex-row items-center gap-2 border-border bg-card pr-3`}
         >
           <SidebarButton />
           <Text style={{ numberOfLines: 1 }} class="min-w-0 flex-1 text-sm font-semibold text-strong">
@@ -128,7 +129,7 @@ export function TopBar(props: TopBarProps) {
   if (IS_MACOS) return <MacToolbar {...props} />;
   const narrow = () => windowSize().width < NARROW;
   return (
-    <View class="min-h-11 flex-row items-center border-b border-border pl-3 pr-4" classList={{ "gap-3": !narrow(), "gap-2": narrow() }}>
+    <View class={`${EDITOR_TITLE_ROW} flex-row items-center border-border pr-4`} classList={{ "gap-3": !narrow(), "gap-2": narrow() }}>
       <SidebarButton />
       <Text style={{ numberOfLines: 1 }} class="min-w-0 flex-1 pl-1 text-sm font-medium text-strong">
         {openDisplayName(props.title)}
