@@ -12,7 +12,7 @@ import { allDocs, displayName } from "../../store/library";
 import { Icon } from "../../ui/icon";
 import { IconButton } from "../../ui/icon-button";
 import { tip } from "../../ui/tooltip";
-import { SIDE_LIST, SIDE_PAD, SIDE_ROW, SIDE_TEXT } from "../editor/sidebar-style";
+import { SIDE_LIST, SIDE_PAD, SIDE_ROW, SIDE_TEXT, SORT_PAD } from "../editor/sidebar-style";
 import { libraryView, refreshLibraryFolders, restoreLibraryView, showNativeLibraryMenu, supportsFileTree } from "./library-menu";
 import { LibraryMenu } from "./LibraryMenu";
 import { DocCards, LibraryTree, type ListActions, RIGHT_INSET } from "./LibraryRows";
@@ -30,7 +30,7 @@ function SortButton() {
       accessibilityLabel={spoken()}
       tooltip={tip(spoken())}
       onPress={() => panel.sort.set(byTime() ? "name" : "time")}
-      class="h-7 flex-row items-center gap-1 rounded-(--radius-sm) px-2 transition duration-180 ease-settle hover:bg-hover active:scale-[0.97] active:bg-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100"
+      class={`h-7 flex-row items-center gap-1 rounded-(--radius-sm) ${SORT_PAD} transition duration-180 ease-settle hover:bg-hover active:scale-[0.97] active:bg-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100`}
     >
       <Icon name="arrowUpDown" size={14} color="muted-foreground" />
       <Text class="text-xs font-medium text-foreground">{byTime() ? t("按改动时间", "Last edited") : t("按名字", "Name")}</Text>
