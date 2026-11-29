@@ -2,9 +2,12 @@
 import { log } from "../../log";
 import { keymap } from "nsh";
 import { showWindow } from "../../platform";
-import { installAppMenu } from "./app-menu";
+import { installAppMenu, runsFromAnyWindow } from "./app-menu";
 import { type AppCommand, type CommandContext, COMMANDS, isViewCommand } from "./commands";
 import { keyOf } from "./keybindings";
+import { focusedWindowMenu } from "./window-menu";
+
+export { once } from "./key-once";
 
 /** 现在有键、但不是纯编辑器命令的那些：要 JS 来处理。键取现在的设置，所以每次现算。 */
 const jsCommands = () => COMMANDS.filter((c) => keyOf(c) && !c.rich);
@@ -22,25 +25,6 @@ export function toKeymapName(key: string): string {
 }
 
 /**
- * 同一次按键两条路都报上来时只算一次（按命令和时间去重）。
- * web host 实测不会重复（编辑器有焦点时 keymap 收不到 Cmd 组合键）；macOS host 没法验证，留着这道保险。
- * 40ms 比系统最快的按键重复间隔短，不会吞掉连按。
- */
-const SAME_KEY_WINDOW = 40;
-
-export function once(run: (c: AppCommand) => void): (c: AppCommand) => void {
-  let lastId = "";
-  let lastAt = 0;
-  return (c) => {
-    const now = Date.now();
-    if (c.id === lastId && now - lastAt < SAME_KEY_WINDOW) return;
-    lastId = c.id;
-    lastAt = now;
-    run(c);
-  };
-}
-
-/**
  * 焦点不在所见即所得编辑器里时（源码视图、查找框、页面空白处）也要生效的键。在组件渲染时调用，随组件卸载解绑。macOS 的菜单栏也在这时按现在的键重建。
  * macOS 关窗后窗口只是藏着，这些键照样收得到（无头测试里是这样，真窗口里由菜单栏接，见 platform 的 `setMenuBar`）：先把窗口显示出来再做。
  */
@@ -51,6 +35,10 @@ export function bindViewKeys(run: (c: AppCommand) => void, ctx: CommandContext) 
       keymap.bind(
         toKeymapName(keyOf(c) as string),
         () => {
+          // keymap 不分窗口：独立窗口在前台时交给它登记的命令（它不接的什么也不做），不能作用到主窗口、把主窗口拉到前面
+          const local = focusedWindowMenu();
+          if (local?.handles(c.id)) return local.run(c);
+          if (local && !runsFromAnyWindow(c.id)) return;
           showWindow();
           run(c);
         },
