@@ -4,8 +4,14 @@
  */
 import { IS_MACOS } from "../../platform";
 
-/** 窄窗抽屉覆盖编辑器顶栏，开合按钮共用这一行的高度、左侧内边距和底边框宽度。 */
-export const EDITOR_TITLE_ROW = IS_MACOS ? "min-h-10 border-b" : "min-h-11 border-b pl-3";
+/**
+ * 窄窗抽屉覆盖编辑器顶栏，开合按钮共用这一行的高度、左侧内边距和底边框宽度。
+ * 网页左边 7：30 见方的开合按钮中心落在 x=22，和侧栏顶部切换按钮、排序图标的中心一条竖线。
+ */
+export const EDITOR_TITLE_ROW = IS_MACOS ? "min-h-10 border-b" : "min-h-11 border-b pl-[7px]";
+
+/** 排序按钮左边 7：14 的图标中心落在 x=22，和上面 28 见方切换按钮里 16 的图标对齐。 */
+export const SORT_PAD = "pl-[7px] pr-2";
 
 /** 面板左右内边距：页签、搜索框、工具行、列表外面都套它（底色边线）。 */
 export const SIDE_PAD = "px-2";
