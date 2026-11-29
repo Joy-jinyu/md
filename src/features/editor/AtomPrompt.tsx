@@ -4,6 +4,7 @@ import { deleteRange, Input, insertContent, type RichEditorSession, setNodeAttri
 import { t } from "../../i18n";
 import { Button } from "../../ui/button";
 import type { AtomKind } from "./commands";
+import { EscapeCancels } from "./ImageBar";
 import { MATH_FENCE_LINE } from "./node-views";
 
 /** `dropWhenEmpty`：改成空的就删掉这一块（空的 front matter、空的透传块写出来只剩分隔符或空行）。 */
@@ -40,7 +41,9 @@ export function createAtomPrompt(session: RichEditorSession) {
   /** 应用时被拒的原因，改了源码就清掉。 */
   const error = signal<string | null>(null);
   let openedAt = 0;
+  let openedWith = "";
   const open = (kind: AtomKind, pos: number | null, source: string) => {
+    openedWith = source;
     draft.set(source);
     error.set(null);
     openedAt = session.revision;
@@ -58,6 +61,8 @@ export function createAtomPrompt(session: RichEditorSession) {
     const reason = rejectReason(t.kind, draft());
     if (reason) return error.set(reason);
     const empty = draft().trim() === "";
+    // 没改、也不是空的就不写回：预填的源码可能和节点里的不完全一样（比如多一个行尾空格），原样应用不该改动节点
+    if (t.pos !== null && !empty && draft() === openedWith) return close();
     if (t.pos !== null && empty && dropWhenEmpty) session.run(deleteRange({ from: t.pos, to: t.pos + 1 }));
     else if (t.pos !== null) session.run(setNodeAttribute(t.pos, attr, draft()));
     else if (!empty) session.run(insertContent({ type: t.kind, attrs: { [attr]: draft() } }));
@@ -89,6 +94,7 @@ export function AtomPrompt(props: { prompt: AtomPromptState; kind: AtomKind }) {
   const spec = KINDS[props.kind];
   return (
     <View testID="atom-prompt" class="w-[360px] gap-2 rounded-(--radius) border border-border bg-popover p-2">
+      <EscapeCancels onEscape={p.close} />
       <Text class="text-[11px] text-muted-foreground">{spec.title}</Text>
       <Input
         ref={(node: { focus(): void }) => node.focus()}

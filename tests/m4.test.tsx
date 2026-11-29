@@ -350,3 +350,55 @@ test("emoji matching: two or three letters match name starts, four or more also 
   expect(matchEmoji("hea").every((e) => e.name.startsWith("hea"))).toBe(true);
   expect(matchEmoji("heart").some((e) => e.name === "green_heart")).toBe(true);
 });
+
+test("inserting a footnote and typing right away writes the typed text into its definition", async () => {
+  const app = await openDoc("Second claim\n");
+  await app.press("text:Second claim");
+  await app.keyboard.press("end");
+  await app.wait(100);
+  await app.keyboard.press("mod+alt+r");
+  await app.wait(100);
+  for (const key of ["d", "e", "f"]) await app.keyboard.press(key);
+  await app.wait(100);
+  await app.press("应用");
+  expect(await saved(app)).toBe("Second claim[^1]\n\n[^1]: def\n");
+});
+
+test("applying the footnote editor without typing keeps the definition without a trailing space", async () => {
+  const app = await openDoc("Second claim\n");
+  await app.press("text:Second claim");
+  await app.keyboard.press("end");
+  await app.wait(100);
+  await app.keyboard.press("mod+alt+r");
+  await app.waitFor("id:atom-prompt");
+  await app.press("应用");
+  expect(await saved(app)).toBe("Second claim[^1]\n\n[^1]:\n");
+});
+
+test("closing the footnote editor without typing leaves the caret after the reference and keeps the definition", async () => {
+  const app = await openDoc("Second claim\n");
+  await app.press("text:Second claim");
+  await app.keyboard.press("end");
+  await app.wait(100);
+  await app.keyboard.press("mod+alt+r");
+  await app.wait(100);
+  await app.press("取消");
+  await app.wait(100);
+  // 用键盘打，不用 app.type：键要落到真正有焦点的地方
+  for (const key of ["space", "m", "o", "r", "e"]) await app.keyboard.press(key);
+  expect(await saved(app)).toBe("Second claim[^1] more\n\n[^1]:\n");
+});
+
+test("Esc closes the footnote editor like Cancel and typing continues after the reference", async () => {
+  const app = await openDoc("Second claim\n");
+  await app.press("text:Second claim");
+  await app.keyboard.press("end");
+  await app.wait(100);
+  await app.keyboard.press("mod+alt+r");
+  await app.waitFor("id:atom-prompt");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("id:atom-prompt"), { timeout: 1000 });
+  await app.wait(100);
+  for (const key of ["space", "m", "o", "r", "e"]) await app.keyboard.press(key);
+  expect(await saved(app)).toBe("Second claim[^1] more\n\n[^1]:\n");
+});
