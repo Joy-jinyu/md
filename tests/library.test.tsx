@@ -65,7 +65,7 @@ test("the last opened document is opened again next time", async () => {
   await app.waitFor("text:plain words only");
 });
 
-test("a new document opens empty, gets saved, and shows in the list under its first heading", async () => {
+test("a new document opens empty, gets saved, and shows its heading alongside its name", async () => {
   const app = await openLibrary();
   await app.waitFor("text:first doc");
   await showDocuments(app);
@@ -101,16 +101,23 @@ test("renaming changes the name shown for a document without a heading", async (
   expect(app.storage()[bodyKey("dc")]).toBe(GAMMA);
 });
 
-test("a heading stays separate from the name being edited in the library", async () => {
+test("the library card uses the document name and shows its heading separately", async () => {
   const meta = JSON.parse((LIBRARY as Record<string, string>)[metaKey("da")]);
   const app = await openLibrary({ [metaKey("da")]: JSON.stringify({ ...meta, name: "Draft", title: "Alpha" }) });
   await app.waitFor("text:first doc");
   await showDocuments(app);
-  await app.waitUntil(() => app.texts().some((t) => t.startsWith("文库名：Draft.md")));
-  await app.press("id:doc-more-da");
+  await app.waitFor("id:doc-da >> text:Alpha");
+  await app.waitFor("label:Draft");
+  await app.press("label:「Draft」的更多操作");
+  await app.waitFor("text:重命名文档…");
   await app.press("id:doc-rename");
-  await app.waitFor("label:新文库名");
+  await app.waitFor("label:文档名称");
   expect(app.value("id:rename-input")).toBe("Draft");
+  await app.clear("id:rename-input");
+  await app.type("id:rename-input", "Reading");
+  await app.keyboard.press("enter");
+  await app.waitFor("label:Reading");
+  expect(app.shows("id:doc-da >> text:Alpha")).toBe(true);
 });
 
 test("the version history of another document can be opened from its row", async () => {
@@ -301,12 +308,19 @@ test("a conflict shows a bar; keeping mine saves mine and puts theirs in the his
   expect(historyOf(data, "da")).toContain("# Alpha\n\ntheirs\n");
 });
 
-test("a conflict where I take theirs loads their text and keeps mine in the history", async () => {
+test("an external conflict preview leaves both versions intact until I choose to load theirs", async () => {
   const { app, data } = await openShared();
   await typeAtEnd(app, " mine");
   savedElsewhere(data, "da", "# Alpha\n\ntheirs\n");
   await refocus(app);
   await app.waitFor("id:conflict");
+  await app.press("id:preview-external");
+  await app.waitFor("id:external-preview-text >> text:# Alpha\n\ntheirs\n");
+  expect(data.get(bodyKey("da"))).toBe("# Alpha\n\ntheirs\n");
+  expect(historyOf(data, "da")).not.toContain("# Alpha\n\nfirst doc mine\n");
+  await app.press("id:close-external-preview");
+  await app.waitUntil(() => !app.shows("id:external-preview"));
+  expect(app.shows("id:editor >> text:first doc mine")).toBe(true);
   await app.press("id:take-theirs");
   await app.waitFor("id:editor >> text:theirs");
   expect(app.shows("id:conflict")).toBe(false);
@@ -320,6 +334,7 @@ test("a document deleted in another tab while edited here can be kept as a new d
   data.delete(metaKey("da"));
   await refocus(app);
   await app.waitFor("text:这篇已经在另一个标签页里删除了。这里的内容还在：存成一篇新文档留下它，或者放弃。");
+  expect(app.shows("id:preview-external")).toBe(false);
   await app.press("id:save-as-new");
   await app.waitUntil(() => !app.shows("id:conflict"), { timeout: 3000 });
   await app.waitFor("text:first doc precious");

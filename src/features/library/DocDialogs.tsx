@@ -10,6 +10,7 @@ import { addFolder, fileInfo, folderToTrash, newFolderParent } from "./library-m
 import { panel, timeLabel } from "./panel-state";
 import { requestLibrary } from "./requests";
 import { EscapeCloses } from "../../ui/escape";
+import { MoveDocumentDialog } from "./MoveDocumentDialog";
 
 const FIELD = "h-8 rounded-(--radius-sm) border border-input bg-background px-2 text-[13px] text-foreground placeholder:text-faint focus:border-primary";
 
@@ -153,6 +154,7 @@ export function DocDialogs() {
     <>
       <DeleteDialog />
       <TrashFolderDialog />
+      <MoveDocumentDialog />
       <If when={newFolderParent() !== null}>
         <CreateFolderDialog parent={newFolderParent() ?? ""} />
       </If>

@@ -8,6 +8,7 @@ export const LIBRARY = `${HOME}/Documents/Pairdown`;
 
 const S_IFDIR = 0o040755;
 const S_IFREG = 0o100644;
+const S_IFLNK = 0o120755;
 
 type Data = string | Uint8Array;
 
@@ -21,6 +22,17 @@ const loose = (data: Data) => (typeof data === "string" ? data : new TextDecoder
 export function memoryFs(seed: Record<string, Data> = {}) {
   const files = new Map<string, Data>(Object.entries(seed).map(([k, v]) => [k.startsWith("/") ? k : `${LIBRARY}/${k}`, v]));
   const dirs = new Set<string>();
+  /**
+   * 符号链接：链接路径 → 指向的绝对路径，文件和文件夹都行（路径前缀落在链接文件夹里也跟着走）。
+   * stat、readFile、readdir、exists 跟着链接走，lstat 只对链接本身不跟；rename、unlink、writeFile 不认链接，按字面路径处理。
+   */
+  const links = new Map<string, string>();
+  const follow = (path: string) => {
+    for (const [link, target] of links) {
+      if (path === link || path.startsWith(`${link}/`)) return target + path.slice(link.length);
+    }
+    return path;
+  };
   let clock = 1_700_000_000_000;
   const mtimes = new Map<string, number>();
   const touch = (path: string) => mtimes.set(path, (clock += 1000));
@@ -28,28 +40,30 @@ export function memoryFs(seed: Record<string, Data> = {}) {
   const missing = (path: string) => new Error(`ENOENT: no such file: ${path}`);
   const children = (path: string) => {
     const names = new Set<string>();
-    for (const p of [...files.keys(), ...dirs]) if (p.startsWith(`${path}/`)) names.add(p.slice(path.length + 1).split("/")[0]);
+    for (const p of [...files.keys(), ...dirs, ...links.keys()]) if (p.startsWith(`${path}/`)) names.add(p.slice(path.length + 1).split("/")[0]);
     return [...names].sort();
   };
   const fs = {
-    exists: (path: string) => files.has(path) || isDir(path),
+    exists: (path: string) => files.has(follow(path)) || isDir(follow(path)),
     mkdir: (path: string) => {
       dirs.add(path);
     },
-    readdir: (path: string) => {
-      if (!isDir(path)) throw missing(path);
-      return children(path);
+    readdir: (link: string) => {
+      const path = follow(link);
+      if (!isDir(path)) throw missing(link);
+      return [...new Set([...children(path), ...children(link)])].sort();
     },
-    stat: (path: string): { size: number; mode: number; mtimeMs: number } => {
+    stat: (link: string): { size: number; mode: number; mtimeMs: number } => {
+      const path = follow(link);
       const data = files.get(path);
       if (data !== undefined) return { size: encode(data).length, mode: S_IFREG, mtimeMs: mtimes.get(path) ?? clock };
       if (isDir(path)) return { size: 0, mode: S_IFDIR, mtimeMs: clock };
       throw missing(path);
     },
-    lstat: (path: string) => fs.stat(path),
+    lstat: (path: string) => (links.has(path) ? { size: 0, mode: S_IFLNK, mtimeMs: clock } : fs.stat(path)),
     /** 不给编码时给字节：Uint8Array 过桥会变成 `{ "0": … }` 这样的对象（2026-11-25 实测），所以给普通数组。 */
     readFile: (path: string, encoding?: string) => {
-      const data = files.get(path);
+      const data = files.get(follow(path));
       if (data === undefined) throw missing(path);
       return encoding ? loose(data) : [...encode(data)];
     },
@@ -74,6 +88,10 @@ export function memoryFs(seed: Record<string, Data> = {}) {
     library: () => Object.fromEntries([...files].filter(([p]) => p.startsWith(`${LIBRARY}/`)).map(([p, t]) => [p.slice(LIBRARY.length + 1), loose(t)])),
     /** 文库里一个文件的原始字节。 */
     bytes: (rel: string) => [...encode(files.get(`${LIBRARY}/${rel}`) ?? "")],
+    /** 在文库里建一个指向 `target`（绝对路径或文库相对路径）的符号链接，指向文件或文件夹都行。 */
+    link(rel: string, target: string) {
+      links.set(`${LIBRARY}/${rel}`, target.startsWith("/") ? target : `${LIBRARY}/${target}`);
+    },
     /** 外面改了 / 建了一个文件。 */
     put(rel: string, data: Data) {
       fs.writeFile(rel.startsWith("/") ? rel : `${LIBRARY}/${rel}`, data);

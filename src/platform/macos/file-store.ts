@@ -64,11 +64,14 @@ export async function macLibraryPath(id: string, folder = false): Promise<string
 }
 
 export async function macTrashFolderPath(folder: string): Promise<string> {
-  checkFolder(folder);
   if (!folder) throw new Error(t("不能删除文库根目录", "Cannot delete the library root"));
-  const fs = await fsModule();
-  let path = await libraryRoot();
-  for (const part of folder.split("/")) {
+  return existingLibraryFolderPath(await fsModule(), await libraryRoot(), folder);
+}
+
+async function existingLibraryFolderPath(fs: Fs, root: string, folder: string): Promise<string> {
+  checkFolder(folder);
+  let path = root;
+  for (const part of folder ? folder.split("/") : []) {
     path += `/${part}`;
     if (part.normalize("NFKC").toLowerCase() === ASSET_DIR || !isDir((await fs.lstat(path)).mode)) {
       throw new Error(t("文件夹路径无效", "Invalid library folder path"));
@@ -270,6 +273,18 @@ async function createMacLibraryDocument(name: string, text: string, folder = "",
   });
 }
 
+async function renameMacFile(fs: Fs, root: string, id: string, to: string): Promise<DocMeta> {
+  if (!(await fs.exists(`${root}/${id}`))) throw new Error(t("这篇文档已经不在了（可能在别处删掉了）", "This document is no longer available. It may have been deleted elsewhere."));
+  if (to !== id) {
+    await freeTarget(fs, root, to, id);
+    await fs.rename(`${root}/${id}`, `${root}/${to}`);
+  }
+  const stat = await fs.stat(`${root}/${to}`);
+  const { head } = inspected.get(`${root}/${id}`) ?? {};
+  const meta = metaOf(to, stat.size, stat.mtimeMs, "");
+  return head === undefined ? meta : { ...meta, head };
+}
+
 export function createFileStore(): DocumentStore {
   return {
     async list() {
@@ -296,15 +311,18 @@ export function createFileStore(): DocumentStore {
     async rename(id, name) {
       checkId(id);
       const { fs, root } = await ready();
-      const to = fileName(dirOf(id), name, extOf(id));
-      if (!(await fs.exists(`${root}/${id}`))) throw new Error(t("这篇文档已经不在了（可能在别处删掉了）", "This document is no longer available. It may have been deleted elsewhere."));
-      if (to !== id) {
-        await freeTarget(fs, root, to, id);
-        await fs.rename(`${root}/${id}`, `${root}/${to}`);
-      }
-      const stat = await fs.stat(`${root}/${to}`);
-      const { head } = inspected.get(`${root}/${id}`) ?? {};
-      return head === undefined ? metaOf(to, stat.size, stat.mtimeMs, "") : { ...metaOf(to, stat.size, stat.mtimeMs, ""), head };
+      return renameMacFile(fs, root, id, fileName(dirOf(id), name, extOf(id)));
+    },
+    async move(id, folder) {
+      checkId(id);
+      const { fs, root } = await ready();
+      await existingLibraryFolderPath(fs, root, folder);
+      const linked = () => new Error(t("这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。", "This document is a symbolic link or special file, or sits in a linked folder, so it cannot be moved. Move the file it points to in Finder."));
+      if (dirOf(id)) await existingLibraryFolderPath(fs, root, dirOf(id).slice(0, -1)).catch(() => { throw linked(); });
+      const entry = await fs.lstat(`${root}/${id}`).catch(() => null);
+      if (entry && !isFile(entry.mode)) throw linked();
+      const to = (folder ? `${folder}/` : "") + baseOf(id);
+      return serializeWrite(`${root}/${to}`, () => renameMacFile(fs, root, id, to));
     },
     async remove(id) {
       checkId(id);

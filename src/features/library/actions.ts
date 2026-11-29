@@ -10,9 +10,9 @@ import { locateOpenedFile } from "../../platform";
 import { storageKind } from "../../store/backend";
 import { closeDocument, discardDocument, flush, holdDocument, latestDocument, replaceDocument, type SaveResult, STALE } from "../../store/document";
 import { addSnapshot } from "../../store/history";
-import { allDocs, createDocument, currentDocId, displayName, mostRecent, openDocName, readDocument, refreshLibrary, removeDocument } from "../../store/library";
+import { allDocs, createDocument, currentDocId, displayName, mostRecent, moveDocument, openDocName, readDocument, refreshLibrary, removeDocument } from "../../store/library";
 import { problemText } from "./external";
-import { refreshLibraryFolders, trashLibraryFolder } from "./library-menu";
+import { expandFolderPath, refreshLibraryFolders, trashLibraryFolder } from "./library-menu";
 import { clearWarning, say } from "./receipt";
 import type { LibraryRequest } from "./requests";
 import { historyOpen, pendingFind } from "./requests";
@@ -191,6 +191,20 @@ export function createLibraryActions(show: Show) {
     say(() => t(`已复制为「${copy.name}」。`, `Duplicated as “${copy.name}”.`), "info");
   };
 
+  const move = async (id: string, folder: string) => {
+    clearWarning();
+    const name = nameOf(id);
+    try {
+      const { historyMoved } = await moveDocument(id, folder);
+      expandFolderPath(folder);
+      if (historyMoved) say(() => t(`已移动「${name()}」。`, `Moved “${name()}”.`), "info");
+      else say(() => t(`已移动「${name()}」，但版本历史没能跟过去，还留在原位置。`, `Moved “${name()}”, but its version history could not be moved and stayed at the old location.`), "warn");
+    } catch (e) {
+      log.error("移动文档失败", e);
+      say(() => t(`没能移动「${name()}」：${messageOf(e)}`, `Could not move “${name()}”: ${messageOf(e)}`), "warn");
+    }
+  };
+
   const abandon = async () => {
     discardDocument();
     await openFallback(show);
@@ -214,6 +228,8 @@ export function createLibraryActions(show: Show) {
           return openPath(request.path);
         case "remove":
           return remove(request.id);
+        case "move":
+          return move(request.id, request.folder);
         case "trashFolder":
           return trashFolder(request.folder);
         case "restore":
