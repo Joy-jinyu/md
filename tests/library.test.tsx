@@ -401,10 +401,14 @@ test("on a narrow window Escape closes the sidebar that covers the text", async 
   await app.waitUntil(() => !app.shows("id:documents"), { timeout: 3000 });
 });
 
-test("on a narrow window the sidebar covering the top bar has its own collapse button", async () => {
+test("on a narrow window the sidebar collapse button matches the top bar button's bounds", async () => {
   const app = await openLibrary({}, { width: 400, height: 760 });
   await app.waitFor("text:first doc");
+  const toggle = app.layout("id:toggle-sidebar")!;
   await showDocuments(app);
+  await app.wait(400);
+  const collapse = app.layout("id:sidebar-collapse")!;
+  expect([collapse.x, collapse.y, collapse.width, collapse.height]).toEqual([toggle.x, toggle.y, toggle.width, toggle.height]);
   expect(app.accessibility("id:sidebar-collapse")?.label).toBe("收起侧栏");
   await app.press("id:sidebar-collapse");
   await app.waitUntil(() => !app.shows("id:documents"), { timeout: 3000 });
