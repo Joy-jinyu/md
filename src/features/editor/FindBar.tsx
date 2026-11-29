@@ -1,5 +1,5 @@
 /** 查找条：顶栏下面一行查找、一行替换。它只管输入和选项，真正去找的是传进来的引擎（所见即所得一个，源码一个）。 */
-import { effect, keymap, signal, Text, untracked, View, windowSize } from "nsh";
+import { effect, signal, Text, untracked, View, windowSize } from "nsh";
 import { Input } from "nsh/base";
 import { t } from "../../i18n";
 import { Button } from "../../ui/button";
@@ -8,6 +8,7 @@ import { pendingFind } from "../library/requests";
 import { settingsOpen } from "../settings/open";
 import type { FindEngine, FindResult } from "./find";
 import type { Ui } from "./ui-state";
+import { EscapeCloses } from "../../ui/escape";
 
 /** 查找条的输入，放在组件外面：关掉再打开，上次找的还在。 */
 export function createFindState() {
@@ -37,12 +38,6 @@ const FIELD = "h-7 rounded-(--radius-sm) border border-input bg-background px-2 
  * 出处：2026-11-29 web host 实测，英文 640 宽一行放不下、700 放得下。
  */
 const ONE_ROW_FROM = 720;
-
-/** 查找条开着的时候 Esc 关掉它。单独成一个组件：绑定跟着查找条出现和消失，关着时不占 Esc。输入框自己的 onKeyDown 收不到 Esc（web host 实测，Esc 直接让输入框失焦）。 */
-function EscapeCloses(props: { onEscape: () => void }) {
-  keymap.bind("escape", props.onEscape, { when: "always" });
-  return null;
-}
 
 /** 等查找条把词交给引擎、引擎找完再跳（毫秒）：查找条的 effect 在渲染之后才跑。 */
 const PENDING_FIND_SETTLE = 50;

@@ -1,16 +1,11 @@
 /** 「上传到图床」确认框：设置了图床时插图先问（editor/image-host.ts 的 `uploadAsk`）。布局见 DESIGN.md「M3：图片」的「上传确认框」。 */
 import { t } from "../../i18n";
-import { keymap, Text, View } from "nsh";
+import { Text, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { Button } from "../../ui/button";
 import { type UploadChoice, uploadAsk } from "../editor/image-host";
 import { returnFocusToEditor } from "../editor/ui-state";
-
-/** 走应用级 keymap，焦点在哪 Esc 都一下关掉（同 ImageHostDialog）。 */
-function EscapeCloses(props: { onEscape: () => void }) {
-  keymap.bind("escape", props.onEscape, { when: "always" });
-  return null;
-}
+import { EscapeCloses } from "../../ui/escape";
 
 export function ImageUploadConfirm() {
   const answer = (choice: UploadChoice) => {
