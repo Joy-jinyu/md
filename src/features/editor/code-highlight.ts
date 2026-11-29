@@ -6,7 +6,7 @@ import { selectionRange } from "./selection";
 import { type Token, type TokenKind, tokenize } from "./syntax";
 
 /** 每种片段的字色：theme.json 里的语法角色，明暗两套。 */
-const TOKEN_CLASS: Record<TokenKind, string> = {
+export const TOKEN_CLASS: Record<TokenKind, string> = {
   keyword: "text-syntax-keyword",
   string: "text-syntax-string",
   comment: "text-syntax-comment italic",
@@ -67,6 +67,12 @@ function distance(block: CodeBlock, caret: number): number {
   return caret < block.pos ? block.pos - caret : caret > end ? caret - end : 0;
 }
 
+/** 一个代码块的色段：太长、色段太多时不上色，给空数组。编辑器和全屏查看都按这条。 */
+export function blockTokens(code: string, language: string | null): Token[] {
+  const all = code.length > MAX_CODE_CHARS ? [] : tokenize(code, language);
+  return all.length > MAX_TOKENS_PER_BLOCK ? [] : all;
+}
+
 export function createCodeHighlight(session: RichEditorSession) {
   const cache = new Map<string, Token[]>();
   /** 上次交出去的那些块（按文档顺序的 key）：装饰会跟着文档改动自己挪位置，块没变就不用重交。 */
@@ -80,8 +86,7 @@ export function createCodeHighlight(session: RichEditorSession) {
     let tokens = cache.get(block.key);
     if (!tokens) {
       if (cache.size >= CACHE_LIMIT) cache.clear();
-      const all = block.code.length > MAX_CODE_CHARS ? [] : tokenize(block.code, block.language);
-      tokens = all.length > MAX_TOKENS_PER_BLOCK ? [] : all;
+      tokens = blockTokens(block.code, block.language);
       cache.set(block.key, tokens);
     }
     return tokens;

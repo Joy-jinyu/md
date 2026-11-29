@@ -1,6 +1,6 @@
 /**
  * 盖在正文上、跟着滚动的两样东西（放进 RichEditor 的 contentLayer）：
- * 提示块左上角的类型标签，和光标所在代码块右上角的「语言 / 复制」；还量出光标所在表格的位置给表格工具条用。
+ * 提示块左上角的类型标签，和光标所在代码块右上角的「语言 / 复制 / 全屏」；还量出光标所在表格的位置给表格工具条用。
  * 位置用 nodeRect 现量：选区或文档变了（编辑页每次修订调 `sync` / `docChanged`）、编辑器大小变了（编辑器的 onLayout 调 `sync`）就重量。
  */
 import { log } from "../../log";
@@ -8,7 +8,9 @@ import { cleanup, effect, keymap, signal, Text, untracked, View } from "nsh";
 import { type RichEditorSession, Select, type SelectItem, setNodeAttribute, setTextSelection } from "nsh/base";
 import { t } from "../../i18n";
 import { writeClipboard } from "../../ui/clipboard";
+import { Icon } from "../../ui/icon";
 import { tip } from "../../ui/tooltip";
+import { openFullView } from "./BlockFullView";
 import { ALERT_KINDS } from "./commands";
 import { nodeViewsLaidOut } from "./doc-index";
 import { toKeymapName } from "./keys";
@@ -165,12 +167,12 @@ function copyLabel(state: "copied" | "selected" | null): string {
   return t("复制", "Copy");
 }
 
-/** 代码块右上角那一排的宽度：放得下语言、「已选中，按 ⌘C 复制」。按钮靠右排，空着的部分不接点击。 */
-const TOOLS_WIDTH = 240;
+/** 代码块右上角那一排的宽度：放得下语言、「已选中，按 ⌘C 复制」、全屏。按钮靠右排，空着的部分不接点击。 */
+const TOOLS_WIDTH = 272;
 
 const TOOL = "h-6 flex-row items-center rounded-(--radius-sm) px-2 hover:bg-hover active:bg-pressed";
 
-function CodeTools(props: { o: BlockOverlaysState; at: Placed & { language: string | null } }) {
+function CodeTools(props: { o: BlockOverlaysState; at: Placed & { language: string | null; text: string } }) {
   const value = () => props.at.language ?? PLAIN;
   const items = () => {
     const language = value();
@@ -207,6 +209,16 @@ function CodeTools(props: { o: BlockOverlaysState; at: Placed & { language: stri
       />
       <View testID="code-copy" role="button" accessibilityLabel={t("复制代码", "Copy code")} tooltip={tip(t("复制这个代码块的代码", "Copy this code block"))} onPress={props.o.copy} class={`${TOOL} bg-popover`}>
         <Text class="text-[11px] text-muted-foreground">{copyLabel(props.o.copied())}</Text>
+      </View>
+      <View
+        testID="code-full-screen"
+        role="button"
+        accessibilityLabel={t("全屏查看代码", "View code in full screen")}
+        tooltip={tip(t("全屏查看这个代码块", "View this code block in full screen"))}
+        onPress={() => openFullView({ kind: "code", code: props.at.text, language: props.at.language })}
+        class={`${TOOL} bg-popover`}
+      >
+        <Icon name="maximize" size={12} color="muted-foreground" />
       </View>
     </View>
   );

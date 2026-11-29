@@ -7,6 +7,7 @@ import { droppedPaths, PLAIN_PASTE_KEY } from "../../platform";
 import { markChanged } from "../../store/document";
 import { Notice } from "../../ui/notice";
 import { AtomPrompt, createAtomPrompt } from "./AtomPrompt";
+import { BlockFullView } from "./BlockFullView";
 import { BlockHandle, createBlockHandle } from "./BlockHandle";
 import { BlockOverlays, createBlockOverlays } from "./BlockOverlays";
 import { CaretMarker, createCaretFollow, reachSelection } from "./caret-follow";
@@ -299,7 +300,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
       case "image":
         return <ImageBar session={session} revision={revision} />;
       case "atom":
-        return <AtomBar session={session} atom={atom} />;
+        return <AtomBar session={session} atom={atom} revision={revision} />;
       default:
         return undefined;
     }
@@ -403,6 +404,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
         </View>
         <If when={source.view()}>{(v) => <SourcePane text={v().text} find={sourceFind} onChange={sourceEdited} onReady={source.ready} />}</If>
       </WithSidebar>
+      <BlockFullView />
       <CommandPalette ctx={ctx} headings={() => (source.isOn() ? [] : freshHeadings())} run={run} onJump={(h) => jumpTo(session, h)} onClose={refocus} />
     </View>
   );
