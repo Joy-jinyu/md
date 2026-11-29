@@ -32,6 +32,13 @@ export const panel = {
 /** 侧栏里的次要按钮（搜索、「⋯」「+」）此刻该不该藏起来：支持悬停时指针离开侧栏就隐藏；触屏一直显示。 */
 export const sidebarToolsHidden = () => CAN_HOVER && !panel.pointerInside();
 
+/** 文档列表滚到的位置：切文档时列表跟着编辑页重建，靠它滚回原处，不然点了靠下的一篇列表就跳回顶上。 */
+let listOffset = 0;
+export const docListOffset = () => listOffset;
+export const keepDocListOffset = (y: number) => {
+  listOffset = y;
+};
+
 /** 停止输入多久后开始搜（毫秒）：每敲一个字都把所有文档读一遍太浪费。 */
 const SEARCH_DELAY = 250;
 
