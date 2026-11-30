@@ -8,6 +8,7 @@ import { NODE_VIEWS } from "./node-views";
 import { pasteMarkdown } from "./paste";
 import { editorExtensions } from "./schema";
 import { shortcutsExtension } from "./shortcuts";
+import { currentDoc, trackDoc } from "./doc-json";
 
 /** 各插件的键：斜杠菜单和 emoji 补全的状态、查找高亮、专注模式的明暗、代码高亮都按键存取。 */
 export const SLASH_KEY = "slash";
@@ -55,6 +56,7 @@ export function openRich(markdown: string): RichOpened {
     extensions: [...editorExtensions({ ...NODE_VIEWS, image: ImageView }), shortcutsExtension(), plugins],
     plugins: [link()],
   });
+  trackDoc(session);
   keys.handlePaste((_slice, clipboard) => {
     // 编辑器按 HTML 贴完以后再把里面的 data: 图片存进文档库（钩子在粘贴途中被问到，文档等它答完才改）
     if (carriesDataImages(clipboard)) storeDataImages(session);
@@ -66,5 +68,5 @@ export function openRich(markdown: string): RichOpened {
     session.setContent(json, "json");
     origin = bindOrigin(pending, session.getJSON());
   };
-  return { session, keys, tableKeys, dump: () => dumpMarkdown(session.getJSON(), origin), load };
+  return { session, keys, tableKeys, dump: () => dumpMarkdown(currentDoc(session), origin), load };
 }
