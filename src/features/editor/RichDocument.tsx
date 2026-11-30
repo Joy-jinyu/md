@@ -47,8 +47,8 @@ const STATS_DELAY = 300;
 /** 选中文字的字数在选区停住多久后算（毫秒）：拖着选的过程中不算。 */
 const SELECTION_DELAY = 120;
 
-function readStats(session: RichEditorSession) {
-  const doc = session.getJSON() as Node;
+/** 整篇 getJSON 在长文档上很贵（30 万字符约 87ms），停手后读一次，统计、文档索引、提示块位置共用。 */
+function readStats(session: RichEditorSession, doc: Node) {
   return { title: documentTitle(doc), counts: { words: session.words(), chars: session.characters() }, headings: headingStarts(doc) };
 }
 
@@ -98,8 +98,9 @@ function pastePlain(session: RichEditorSession) {
 export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string) => boolean; notices?: () => JSX.Element }) {
   const { session, keys, tableKeys, dump } = props.doc;
   const ui = createUi();
+  const opening = session.getJSON() as Node;
   const revision = signal(session.revision);
-  const stats = signal<{ title: string; counts: DocumentCounts; headings: HeadingEntry[] }>(readStats(session));
+  const stats = signal<{ title: string; counts: DocumentCounts; headings: HeadingEntry[] }>(readStats(session, opening));
   const selected = signal<DocumentCounts | null>(null);
   const focused = signal(true);
 
@@ -111,7 +112,8 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
   const highlight = createCodeHighlight(session);
   const overlays = createBlockOverlays(session);
   startInText(session);
-  refreshDocIndex(session);
+  refreshDocIndex(opening);
+  overlays.alertsIn(opening);
   highlight.schedule();
   const focusMode = createFocusMode(session);
   const follow = createCaretFollow(session, overlays.scrolled);
@@ -145,8 +147,10 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     followCaret();
     if (statsTimer) clearTimeout(statsTimer);
     statsTimer = setTimeout(() => {
-      stats.set(readStats(session));
-      refreshDocIndex(session);
+      const doc = session.getJSON() as Node;
+      stats.set(readStats(session, doc));
+      refreshDocIndex(doc);
+      overlays.alertsIn(doc);
       if (richFind.isActive()) richFind.refresh();
     }, STATS_DELAY);
   };
@@ -164,10 +168,11 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     if (!leaving) return;
     untracked(() => {
       if (statsTimer) clearTimeout(statsTimer);
-      stats.set(readStats(session));
-      refreshDocIndex(session);
+      const doc = session.getJSON() as Node;
+      stats.set(readStats(session, doc));
+      refreshDocIndex(doc);
       highlight.repaint();
-      overlays.docChanged();
+      overlays.alertsIn(doc);
       followCaret(true);
     });
   });

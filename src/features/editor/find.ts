@@ -50,7 +50,7 @@ export interface Match {
 }
 
 /**
- * 最多找多少处。所见即所得的文档不超过 4000 行（见 EditorScreen 的上限），
+ * 最多找多少处。所见即所得的文档不超过 8000 行（见 EditorScreen 的上限），
  * 2000 个行内装饰在 JS 这边 3ms 交出去（nsh 0.6.0 实测）；更多的用「2000+」表示。
  */
 export const MAX_MATCHES = 2000;
