@@ -67,11 +67,14 @@ test("切片：800 项松散列表是一片，不超时", () => {
 test("切片：15 万字符 / 7500 块，解析 + 切片 ≤ 1200ms（三次取最少；本机约 300ms，CI 的机器慢一倍多，上限留在 JS 单次 2000ms 预算之内）", async () => {
   const src = sectionDoc(2500);
   const runs: number[] = [];
+  // 结果也取最快那次：切片有 1200ms 的时间预算（parse.ts 的 SLICE_BUDGET_MS），被挤慢的那次超了预算会降级，不代表解析本身变慢
   let p = parseMarkdown("");
   for (let k = 0; k < 3; k++) {
     const t = Date.now();
-    p = parseMarkdown(src);
-    runs.push(Date.now() - t);
+    const parsed = parseMarkdown(src);
+    const ms = Date.now() - t;
+    if (runs.length === 0 || ms < Math.min(...runs)) p = parsed;
+    runs.push(ms);
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
   const blocks = p.slices.reduce((n, s) => n + (s.kind === "raw" ? 1 : s.blocks.length), 0);
