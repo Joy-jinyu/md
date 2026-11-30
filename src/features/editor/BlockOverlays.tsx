@@ -2,6 +2,8 @@
  * 盖在正文上、跟着滚动的两样东西（放进 RichEditor 的 contentLayer）：
  * 提示块左上角的类型标签，和光标所在代码块右上角的「语言 / 复制 / 全屏」；还量出光标所在表格的位置给表格工具条用。
  * 位置用 nodeRect 现量：选区或文档变了（编辑页每次修订调 `sync` / `docChanged`）、编辑器大小变了（编辑器的 onLayout 调 `sync`）就重量。
+ * 提示块在哪儿不在每次按键时整篇重找：整篇 getJSON 在 30 万字符的文档上一次约 87ms（2026-11-30 web host 实测），
+ * 按键时按改动前的选区和文档大小把后面的提示块平移，核对不上才整篇重找；停手后编辑页用 `alertsIn` 交来整篇文档，补上新出现的提示块。
  */
 import { log } from "../../log";
 import { cleanup, effect, keymap, signal, Text, untracked, View } from "nsh";
@@ -15,7 +17,7 @@ import { ALERT_KINDS } from "./commands";
 import { nodeViewsLaidOut } from "./doc-index";
 import { toKeymapName } from "./keys";
 import { eachNode, type Node, textOf } from "./outline";
-import { blockRect, type Rect } from "./selection";
+import { blockRect, type Rect, selectionRange } from "./selection";
 
 /** 选语言菜单里的「纯文本」：编辑器里语言是 null。 */
 const PLAIN = "__plain";
@@ -48,8 +50,13 @@ interface Found {
   node: Node;
 }
 
-function alertPositions(doc: Node): { pos: number; alert: string }[] {
-  const out: { pos: number; alert: string }[] = [];
+interface AlertAt {
+  pos: number;
+  alert: string;
+}
+
+function alertPositions(doc: Node): AlertAt[] {
+  const out: AlertAt[] = [];
   eachNode(doc, (node, pos) => {
     const alert = node.type === "blockquote" ? node.attrs?.alert : null;
     if (typeof alert === "string" && ALERT_LABEL.has(alert)) out.push({ pos, alert });
@@ -66,18 +73,48 @@ export function createBlockOverlays(session: RichEditorSession) {
   const copied = signal<"copied" | "selected" | null>(null);
   /** 语言列表开着没有：命令「设置代码块语言」从键盘打开它。 */
   const languageOpen = signal(false);
-  let known: { pos: number; alert: string }[] = [];
-  let dirty = true;
+  let known: AlertAt[] = [];
+  /** 整篇重找一遍才可信（刚打开、平移核对不上）。 */
+  let stale = true;
+  /** 上次量过之后文档改过，要按 `before` 平移。 */
+  let moved = false;
+  /** 上次量时的选区和文档大小：下一次改动就发生在这个选区里（打字、粘贴、删选中的字）。 */
+  let before = { from: 0, to: 0, size: 0 };
   let timer: ReturnType<typeof setTimeout> | undefined;
   let scrollTimer: ReturnType<typeof setTimeout> | undefined;
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
+  /** 改动落在 `before` 的选区里：选区之前的提示块不动，之后的挪文档大小的差；每个都核对一下那儿还是同一种提示块。 */
+  const shifted = (): AlertAt[] | null => {
+    const size = session.characters("nodeSize");
+    const delta = size - before.size;
+    const next: AlertAt[] = [];
+    for (const a of known) {
+      if (a.pos >= before.from && a.pos < before.to) return null;
+      const pos = a.pos >= before.to ? a.pos + delta : a.pos;
+      // 改动不在选区里（撤销、拖块、全部替换）时位置可能已在文末之后，nodeAt 会抛 RangeError
+      if (pos < 0 || pos > size - 2) return null;
+      const node = session.nodeAt(pos);
+      if (node?.type !== "blockquote" || node.attrs?.alert !== a.alert) return null;
+      next.push({ pos, alert: a.alert });
+    }
+    return next;
+  };
+  const remember = () => {
+    const sel = selectionRange(session);
+    before = { from: sel.from, to: sel.to, size: session.characters("nodeSize") };
+  };
   const measure = () => {
     timer = undefined;
-    if (dirty) {
-      known = alertPositions(session.getJSON() as Node);
-      dirty = false;
+    if (moved && !stale) {
+      const next = shifted();
+      if (next) known = next;
+      else stale = true;
     }
+    if (stale) known = alertPositions(session.getJSON() as Node);
+    stale = false;
+    moved = false;
+    remember();
     alerts.set(known.flatMap((a) => {
       const rect = blockRect(session, a.pos);
       return rect ? [{ ...a, rect }] : [];
@@ -110,9 +147,17 @@ export function createBlockOverlays(session: RichEditorSession) {
       sync();
     }, SCROLL_SETTLE);
   };
-  /** 文档改了：提示块的位置也要重找。 */
+  /** 文档改了：提示块的位置跟着挪。 */
   const docChanged = () => {
-    dirty = true;
+    moved = true;
+    sync();
+  };
+  /** 停手后编辑页拿到的整篇文档：按它重找提示块（顺带补上按键时平移看不到的新提示块）。 */
+  const alertsIn = (doc: Node) => {
+    known = alertPositions(doc);
+    stale = false;
+    moved = false;
+    remember();
     sync();
   };
   const setLanguage = (value: string | null) => {
@@ -156,7 +201,7 @@ export function createBlockOverlays(session: RichEditorSession) {
     if (scrollTimer !== undefined) clearTimeout(scrollTimer);
     if (flashTimer !== undefined) clearTimeout(flashTimer);
   });
-  return { alerts, code, table, copied, languageOpen, sync, scrolled, docChanged, setLanguage, copy, chooseLanguage };
+  return { alerts, code, table, copied, languageOpen, sync, scrolled, docChanged, alertsIn, setLanguage, copy, chooseLanguage };
 }
 
 export type BlockOverlaysState = ReturnType<typeof createBlockOverlays>;

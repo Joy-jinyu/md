@@ -47,9 +47,13 @@ import { closeTransients } from "./ui-state";
  * nsh 0.7.0 复测（2026-11-25，同样 headless Chrome，打包后的网页；打开含运行时启动约 0.2 秒）：编辑器只挂视口附近的块，打开快了很多
  * （约 3000 / 1 万 / 1.7 万行 0.5 / 1.2 / 1.8 秒，单表 1000 / 2000 行 1.4 / 3.4 秒），但每敲一个字仍随全文变慢（67 / 135 / 212ms，单表 1000 行 133ms），
  * 上限这次没改；放宽前先定能接受的每键耗时。
+ * 2026-11-30 放宽（nsh 0.7.2 nightly，headless Chrome，dev 服务）：原来每键慢一半是提示块标签每键整篇 getJSON（30 万字符一次约 87ms），改掉后
+ * 旧上限处 4000 段每键 65→35ms。以旧上限处的 65ms 为能接受的每键耗时：8000 段（41 万字符）39ms、打开 1.7 秒；
+ * 表格多的真实提测文档 30 万字符 / 加权 6168 行 44ms、2.2 秒，放大 1.5 倍（45 万 / 9047）41ms、2.5 秒，放大 2 倍（61 万）跳到 246ms。
+ * macOS host 没量过，仍用同一组值。
  */
-export const RICH_MAX_CHARS = 300_000;
-export const RICH_MAX_LINES = 4_000;
+export const RICH_MAX_CHARS = 450_000;
+export const RICH_MAX_LINES = 8_000;
 export const RICH_MAX_TABLE_ROWS = 500;
 const TABLE_LINE_WEIGHT = 4;
 
