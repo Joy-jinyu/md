@@ -402,3 +402,15 @@ test("Esc closes the footnote editor like Cancel and typing continues after the 
   for (const key of ["space", "m", "o", "r", "e"]) await app.keyboard.press(key);
   expect(await saved(app)).toBe("Second claim[^1] more\n\n[^1]:\n");
 });
+
+test("a code block pasted with text after it, leaving the caret outside the block, is colored after a pause", async () => {
+  const app = await openDoc("para\n");
+  await app.wait(300);
+  await app.press("text:para");
+  await app.keyboard.press("end");
+  await app.keyboard.press("enter");
+  await app.paste("label:正文", { text: "```js\nconst pasted = 1;\n```\n\nafter the code\n" });
+  await app.waitFor("text:const pasted = 1;");
+  await app.wait(400);
+  expect(app.spanStyle("id:editor >> text:const pasted").color).not.toBe(app.spanStyle("id:editor >> text:pasted").color);
+});

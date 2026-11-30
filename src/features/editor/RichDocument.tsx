@@ -40,6 +40,7 @@ import { createTableBar, TableBar } from "./TableBar";
 import { convertTyped, createTypedTracker } from "./typing";
 import { TopBar } from "./TopBar";
 import { createUi, provideEditorFocus } from "./ui-state";
+import { currentDoc } from "./doc-json";
 
 /** 顶栏的标题和字数、大纲、查找高亮在停手多久后重算（毫秒）；体感值，不追求实时。 */
 const STATS_DELAY = 300;
@@ -98,7 +99,7 @@ function pastePlain(session: RichEditorSession) {
 export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string) => boolean; notices?: () => JSX.Element }) {
   const { session, keys, tableKeys, dump } = props.doc;
   const ui = createUi();
-  const opening = session.getJSON() as Node;
+  const opening = currentDoc(session) as Node;
   const revision = signal(session.revision);
   const stats = signal<{ title: string; counts: DocumentCounts; headings: HeadingEntry[] }>(readStats(session, opening));
   const selected = signal<DocumentCounts | null>(null);
@@ -133,7 +134,6 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     lastChange = change.revision;
     markChanged(dump);
     handle.hide();
-    highlight.schedule();
     overlays.docChanged();
     editedSinceSync = true;
     // 编辑框记的是打开时的位置，之后文档再变就可能指错块
@@ -147,7 +147,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     followCaret();
     if (statsTimer) clearTimeout(statsTimer);
     statsTimer = setTimeout(() => {
-      const doc = session.getJSON() as Node;
+      const doc = currentDoc(session) as Node;
       stats.set(readStats(session, doc));
       refreshDocIndex(doc);
       overlays.alertsIn(doc);
@@ -168,7 +168,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     if (!leaving) return;
     untracked(() => {
       if (statsTimer) clearTimeout(statsTimer);
-      const doc = session.getJSON() as Node;
+      const doc = currentDoc(session) as Node;
       stats.set(readStats(session, doc));
       refreshDocIndex(doc);
       highlight.repaint();
