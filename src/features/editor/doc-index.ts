@@ -59,8 +59,8 @@ const current = signal<DocIndex>({ headings: [], footnotes: new Map(), firstRefs
 export const docIndex = (): DocIndex => current();
 
 /** 打开时和文档改过之后重算；编辑页在停手后调，不在每次按键里算。 */
-export function refreshDocIndex(session: RichEditorSession) {
-  current.set(buildIndex(session.getJSON() as Node));
+export function refreshDocIndex(doc: Node) {
+  current.set(buildIndex(doc));
 }
 
 /** 节点视图量出新大小的次数：展开 front matter、目录变长这种排版变化编辑器不报修订，盖在正文上的东西靠它重量位置。 */
