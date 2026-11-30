@@ -4,6 +4,7 @@ import { eachNode, type Node, textOf } from "./outline";
 import { CODE_KEY } from "./rich-session";
 import { selectionRange } from "./selection";
 import { type Token, type TokenKind, tokenize } from "./syntax";
+import { currentDoc } from "./doc-json";
 
 /** 每种片段的字色：theme.json 里的语法角色，明暗两套。 */
 export const TOKEN_CLASS: Record<TokenKind, string> = {
@@ -113,7 +114,7 @@ export function createCodeHighlight(session: RichEditorSession) {
   /** 重新挑块、重算装饰；挑出来的块和上次的一样（内容、语言、顺序都没变）就不再交（交装饰本身也会让编辑器报一次修订）。 */
   const paint = () => {
     timer = undefined;
-    const chosen = pick(codeBlocks(session.getJSON() as Node));
+    const chosen = pick(codeBlocks(currentDoc(session) as Node));
     const signature = chosen.map((b) => b.key).join("\u0000");
     if (signature === painted) return;
     painted = signature;
@@ -129,6 +130,16 @@ export function createCodeHighlight(session: RichEditorSession) {
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(paint, PAINT_DELAY);
   };
+  /**
+   * 文档改了就排一次重算，只有代码块外面的打字（来源 input）不排：装饰自己跟着挪，代码块的内容没变。
+   * 重算要整篇 getJSON，30 万字符的文档一次约 87ms，每次停手都重算会让下一个键等着（2026-11-30 web host 实测）。
+   * Enter、Backspace 和命令的来源是 api，粘贴、撤销、全部替换可能改到别处的代码块，都照旧重算。
+   */
+  session.on("transaction", (value) => {
+    const tr = value as { docChanged?: boolean; origin?: string };
+    if (!tr.docChanged || (tr.origin === "input" && !session.findParentNode("codeBlock"))) return;
+    schedule();
+  });
   /** 整篇换过（从源码视图切回来）：编辑器里的旧装饰不一定还在，不管上次交过什么都重交。 */
   const repaint = () => {
     painted = "";
