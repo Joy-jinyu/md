@@ -18,6 +18,7 @@ import { nodeViewsLaidOut } from "./doc-index";
 import { toKeymapName } from "./keys";
 import { eachNode, type Node, textOf } from "./outline";
 import { blockRect, type Rect, selectionRange } from "./selection";
+import { currentDoc } from "./doc-json";
 
 /** 选语言菜单里的「纯文本」：编辑器里语言是 null。 */
 const PLAIN = "__plain";
@@ -111,7 +112,7 @@ export function createBlockOverlays(session: RichEditorSession) {
       if (next) known = next;
       else stale = true;
     }
-    if (stale) known = alertPositions(session.getJSON() as Node);
+    if (stale) known = alertPositions(currentDoc(session) as Node);
     stale = false;
     moved = false;
     remember();
