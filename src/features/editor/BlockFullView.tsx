@@ -7,6 +7,7 @@ import { CopyButton } from "../../ui/copy-button";
 import { EscapeCloses } from "../../ui/escape";
 import { IconButton } from "../../ui/icon-button";
 import { blockTokens, TOKEN_CLASS } from "./code-highlight";
+import { codeViewer } from "./code-viewers";
 import { diagramLabel, diagramShown } from "./mermaid";
 import type { TokenKind } from "./syntax";
 import { returnFocusToEditor } from "./ui-state";
@@ -62,21 +63,28 @@ function Shell(props: { title: string; actions?: JSX.Element; close: () => void;
 }
 
 function CodeFull(props: { code: string; language: string | null; close: () => void }) {
-  const parts = pieces(props.code, props.language);
+  const Viewer = codeViewer(props.language)?.render;
   return (
     <Shell
       title={t(`代码 · ${props.language ?? "纯文本"}`, `Code · ${props.language ?? "Plain text"}`)}
       actions={<CopyButton testID="full-view-copy" text={props.code} label={t("复制代码", "Copy code")} />}
       close={props.close}
     >
-      <Scroll testID="full-view-code" class="flex-1">
-        <Scroll horizontal>
-          <Text class="select-text px-6 py-4 font-mono text-[14px] leading-[22px] text-foreground">
-            {props.code === "" ? t("（空代码块）", "(Empty code block)") : parts.map((p) => <Text class={p.kind ? TOKEN_CLASS[p.kind] : undefined}>{p.text}</Text>)}
-          </Text>
-        </Scroll>
-      </Scroll>
+      {Viewer ? <Viewer code={props.code} /> : <CodeSource code={props.code} language={props.language} />}
     </Shell>
+  );
+}
+
+function CodeSource(props: { code: string; language: string | null }) {
+  const parts = pieces(props.code, props.language);
+  return (
+    <Scroll testID="full-view-code" class="flex-1">
+      <Scroll horizontal>
+        <Text class="select-text px-6 py-4 font-mono text-[14px] leading-[22px] text-foreground">
+          {props.code === "" ? t("（空代码块）", "(Empty code block)") : parts.map((p) => <Text class={p.kind ? TOKEN_CLASS[p.kind] : undefined}>{p.text}</Text>)}
+        </Text>
+      </Scroll>
+    </Scroll>
   );
 }
 

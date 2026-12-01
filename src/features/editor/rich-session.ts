@@ -1,5 +1,6 @@
 /** 把一篇 Markdown 读进编辑器会话，以及会话上挂的插件。 */
 import { createRichEditor, defineExtension, link, RichEditorPlugin, type RichEditorSession, suggestion } from "nsh/base";
+import { CODE_FOLD_KEY } from "./code-fold";
 import { bindOrigin, dumpMarkdown, loadMarkdown } from "./convert";
 import { ImageView } from "./ImageView";
 import { carriesDataImages, storeDataImages } from "./images";
@@ -45,6 +46,7 @@ export function openRich(markdown: string): RichOpened {
       new RichEditorPlugin(FIND_KEY),
       new RichEditorPlugin(FOCUS_KEY),
       new RichEditorPlugin(CODE_KEY),
+      new RichEditorPlugin(CODE_FOLD_KEY),
     ],
   });
   const session = createRichEditor({
