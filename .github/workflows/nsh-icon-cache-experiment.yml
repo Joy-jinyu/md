@@ -11,51 +11,9 @@ env:
   NSH_VERSION: nightly
 
 jobs:
-  prime:
-    name: Select the prebuilt binaries and metadata
-    runs-on: macos-15
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Install matching nsh
-        shell: bash
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
-          "$HOME/.local/bin/nsh" --version | grep -F 'b36c783 nightly'
-          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/nsh-cargo-target" >> "$GITHUB_ENV"
-      - name: Restore the previous experiment's cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ runner.temp }}/nsh-cargo-target
-            ~/.nsh/builds
-            ~/.nsh/nshms
-            ~/.cargo/registry
-            ~/.cargo/git
-          key: nsh-icon-macos-probe-46571138013-1-ARM64-b955590d358a2b6e3f3c83cba0e6e1dc490e50ca19e89d2eaa2c067cfd27ab0b-e7765606af0b380a4e79eede571d9ac600e7d8ae9b5b368f078dcf6a320ec171
-          fail-on-cache-miss: true
-      - name: Verify the selected executable files
-        run: |
-          for executable in "$CARGO_TARGET_DIR"/debug/nsh-app-*-describe "$CARGO_TARGET_DIR"/release/nsh-app-*-macos-app; do
-            test -x "$executable"
-            du -h "$executable"
-          done
-          du -sh "$HOME/.nsh/builds" "$HOME/.nsh/nshms"
-      - name: Save only the prebuilt outputs and metadata
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            ${{ runner.temp }}/nsh-cargo-target/debug/nsh-app-*-describe
-            ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
-            ~/.nsh/builds
-            ~/.nsh/nshms
-          key: nsh-icon-macos-thin-${{ github.run_id }}-${{ github.run_attempt }}
   restore:
     name: Time thin restore and macOS package
-    needs: prime
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -80,7 +38,7 @@ jobs:
             ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
             ~/.nsh/builds
             ~/.nsh/nshms
-          key: nsh-icon-macos-thin-${{ github.run_id }}-${{ github.run_attempt }}
+          key: nsh-icon-macos-thin-46624607950-1
           fail-on-cache-miss: true
       - name: Package with unmodified nsh and verify the signature
         shell: bash
