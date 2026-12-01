@@ -13,10 +13,12 @@ import { writeClipboard } from "../../ui/clipboard";
 import { Icon } from "../../ui/icon";
 import { tip } from "../../ui/tooltip";
 import { openFullView } from "./BlockFullView";
+import { createCodeFold } from "./code-fold";
+import { codeViewer } from "./code-viewers";
 import { ALERT_KINDS } from "./commands";
 import { nodeViewsLaidOut } from "./doc-index";
 import { toKeymapName } from "./keys";
-import { eachNode, type Node, textOf } from "./outline";
+import { eachNode, type Node, nodeSize, textOf } from "./outline";
 import { blockRect, type Rect, selectionRange } from "./selection";
 
 /** 选语言菜单里的「纯文本」：编辑器里语言是 null。 */
@@ -45,6 +47,12 @@ interface Placed {
   rect: Rect;
 }
 
+interface CodeAt extends Placed {
+  end: number;
+  language: string | null;
+  text: string;
+}
+
 interface Found {
   pos: number;
   node: Node;
@@ -66,7 +74,8 @@ function alertPositions(doc: Node): AlertAt[] {
 
 export function createBlockOverlays(session: RichEditorSession) {
   const alerts = signal<(Placed & { alert: string })[]>([]);
-  const code = signal<(Placed & { language: string | null; text: string }) | null>(null);
+  const code = signal<CodeAt | null>(null);
+  const fold = createCodeFold(session);
   /** 光标所在表格的位置：表格工具条贴在它上面。 */
   const table = signal<Placed | null>(null);
   /** 按了「复制」之后按钮上的回执：复制成了，或者没有剪贴板权限、改成选中了代码。 */
@@ -106,6 +115,7 @@ export function createBlockOverlays(session: RichEditorSession) {
   };
   const measure = () => {
     timer = undefined;
+    fold.measure();
     if (moved && !stale) {
       const next = shifted();
       if (next) known = next;
@@ -129,7 +139,7 @@ export function createBlockOverlays(session: RichEditorSession) {
       return code.set(null);
     }
     const language = typeof found.node.attrs?.language === "string" ? found.node.attrs.language : null;
-    code.set({ pos: found.pos, rect, language, text: textOf(found.node) });
+    code.set({ pos: found.pos, end: found.pos + nodeSize(found.node), rect, language, text: textOf(found.node) });
   };
   /** 选区动了、排版变了：下一轮重量位置。 */
   const sync = () => {
@@ -149,6 +159,7 @@ export function createBlockOverlays(session: RichEditorSession) {
   };
   /** 文档改了：提示块的位置跟着挪。 */
   const docChanged = () => {
+    fold.reset();
     moved = true;
     sync();
   };
@@ -201,7 +212,11 @@ export function createBlockOverlays(session: RichEditorSession) {
     if (scrollTimer !== undefined) clearTimeout(scrollTimer);
     if (flashTimer !== undefined) clearTimeout(flashTimer);
   });
-  return { alerts, code, table, copied, languageOpen, sync, scrolled, docChanged, alertsIn, setLanguage, copy, chooseLanguage };
+  const toggleFold: typeof fold.toggle = (pos, range) => {
+    fold.toggle(pos, range);
+    sync();
+  };
+  return { alerts, code, fold, toggleFold, table, copied, languageOpen, sync, scrolled, docChanged, alertsIn, setLanguage, copy, chooseLanguage };
 }
 
 export type BlockOverlaysState = ReturnType<typeof createBlockOverlays>;
@@ -217,8 +232,18 @@ const TOOLS_WIDTH = 272;
 
 const TOOL = "h-6 flex-row items-center rounded-(--radius-sm) px-2 hover:bg-hover active:bg-pressed";
 
-function CodeTools(props: { o: BlockOverlaysState; at: Placed & { language: string | null; text: string } }) {
+function FoldTool(props: { folded: boolean; onPress: () => void }) {
+  const label = () => props.folded ? t("展开代码块", "Expand code block") : t("折叠代码块", "Collapse code block");
+  return (
+    <View testID={props.folded ? "code-unfold" : "code-fold"} role="button" accessibilityLabel={label()} tooltip={tip(label())} onPress={props.onPress} class={`${TOOL} bg-popover`}>
+      <Text class="text-[11px] text-muted-foreground">{props.folded ? t("展开", "Expand") : t("折叠", "Collapse")}</Text>
+    </View>
+  );
+}
+
+function CodeTools(props: { o: BlockOverlaysState; at: CodeAt }) {
   const value = () => props.at.language ?? PLAIN;
+  const firstBreak = () => props.at.text.indexOf("\n");
   const items = () => {
     const language = value();
     const options = [{ value: PLAIN, title: t("纯文本", "Plain text") }, ...LANGUAGES];
@@ -230,6 +255,9 @@ function CodeTools(props: { o: BlockOverlaysState; at: Placed & { language: stri
       style={{ left: props.at.rect.x + props.at.rect.width - TOOLS_WIDTH - 4, top: props.at.rect.y + 4, width: TOOLS_WIDTH, pointerEvents: "box-none" }}
       class="absolute flex-row items-center justify-end gap-1"
     >
+      <If when={codeViewer(props.at.language)?.foldInline && firstBreak() >= 0}>
+        <FoldTool folded={props.o.fold.isFolded(props.at.pos)} onPress={() => props.o.toggleFold(props.at.pos, { end: props.at.end, previewEnd: props.at.pos + 1 + firstBreak() })} />
+      </If>
       <Select
         testID="code-language"
         accessibilityLabel={t("代码块的语言", "Code block language")}
@@ -283,6 +311,15 @@ export function BlockOverlays(props: { overlays: BlockOverlaysState }) {
           >
             {ALERT_LABEL.get(a().alert)?.()}
           </Text>
+        )}
+      </Each>
+      <Each of={o.fold.placed()} key={(a) => a.pos}>
+        {(at) => (
+          <If when={o.code()?.pos !== at().pos}>
+            <View class="absolute flex-row justify-end" style={{ left: at().rect.x, top: at().rect.y + 4, width: at().rect.width - 4, pointerEvents: "box-none" }}>
+              <FoldTool folded onPress={() => o.toggleFold(at().pos)} />
+            </View>
+          </If>
         )}
       </Each>
       <If when={o.code()}>{(at) => <CodeTools o={o} at={at()} />}</If>
