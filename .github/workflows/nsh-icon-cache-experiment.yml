@@ -1,4 +1,4 @@
-name: nsh-icon thin macOS cache experiment
+name: nsh-icon cross-runner dependency cache experiment
 
 on:
   push:
@@ -11,8 +11,8 @@ env:
   NSH_VERSION: nightly
 
 jobs:
-  restore:
-    name: Time thin restore and macOS package
+  prime:
+    name: Stabilize and save the dependency graph
     runs-on: macos-26
     timeout-minutes: 10
     steps:
@@ -40,36 +40,137 @@ jobs:
             ~/.nsh/nshms
           key: nsh-icon-macos-thin-46624607950-1
           fail-on-cache-miss: true
-      - name: Package with unmodified nsh and verify the signature
+      - name: Trace Cargo and prevent recompilation
         shell: bash
         run: |
           test -z "${CARGO:-}"
           test ! -d "$CARGO_TARGET_DIR/release/deps"
-          export BENCH_TRACE_FILE="$RUNNER_TEMP/nsh-cargo-trace.log"
-          touch "$BENCH_TRACE_FILE"
-          export BENCH_REAL_CARGO="$(command -v cargo)"
+          echo "BENCH_TRACE_FILE=$RUNNER_TEMP/nsh-cargo-trace.log" >> "$GITHUB_ENV"
+          echo "BENCH_REAL_CARGO=$(command -v cargo)" >> "$GITHUB_ENV"
+          echo "NSH_VERBOSE=1" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/nsh-bench-guard"
           cat > "$RUNNER_TEMP/nsh-bench-guard/cargo" <<'GUARD'
           #!/bin/bash
+          printf 'start cargo %s\n' "$1" >> "$BENCH_TRACE_FILE"
           if [[ " $* " = *" build "* ]]; then
-            echo "nsh attempted a Cargo build after restoring the thin cache" >&2
+            echo "Unexpected Cargo build after restoring the prebuilt binaries" >&2
             exit 79
           fi
           start=$SECONDS
-          printf '[%s] start cargo %s\n' "$(date -u +%H:%M:%S)" "${1:-unknown}" >> "$BENCH_TRACE_FILE"
           "$BENCH_REAL_CARGO" "$@"
           result=$?
-          printf '[%s] cargo %s finished in %ss (exit %s)\n' "$(date -u +%H:%M:%S)" "${1:-unknown}" "$((SECONDS-start))" "$result" >> "$BENCH_TRACE_FILE"
+          printf 'cargo %s took %ss (exit %s)\n' "$1" "$((SECONDS-start))" "$result" >> "$BENCH_TRACE_FILE"
           exit "$result"
           GUARD
           chmod +x "$RUNNER_TEMP/nsh-bench-guard/cargo"
-          export PATH="$RUNNER_TEMP/nsh-bench-guard:$PATH"
-          export NSH_VERBOSE=1
-          echo "First fresh-runner package"
+          echo "$RUNNER_TEMP/nsh-bench-guard" >> "$GITHUB_PATH"
+          cat > "$RUNNER_TEMP/nsh-bench-guard/show-cache-state" <<'HELPER'
+          #!/bin/bash
+          set -eu
+          for manifest in "$HOME"/.nsh/builds/*/hack/Cargo.toml; do
+            grep '^# key:' "$manifest"
+            shasum -a 256 "${manifest%/hack/Cargo.toml}/Cargo.lock"
+          done
+          HELPER
+          chmod +x "$RUNNER_TEMP/nsh-bench-guard/show-cache-state"
+      - name: Package twice and verify the dependency graph is warm
+        shell: bash
+        run: |
+          show-cache-state
+          : > "$BENCH_TRACE_FILE"
           /usr/bin/time -p make build-mac
-          mv dist/macos/Pairdown.app "$RUNNER_TEMP/nsh-bench-first.app"
-          echo "Second package on the same runner"
-          /usr/bin/time -p make build-mac
-          echo "Cargo subprocess timings"
           cat "$BENCH_TRACE_FILE"
+          show-cache-state
+          mv dist/macos/Pairdown.app "$RUNNER_TEMP/nsh-bench-first.app"
+          : > "$BENCH_TRACE_FILE"
+          /usr/bin/time -p make build-mac
+          cat "$BENCH_TRACE_FILE"
+          show-cache-state
+          codesign --verify --deep --strict dist/macos/Pairdown.app
+          if grep -q '^start cargo tree$' "$BENCH_TRACE_FILE"; then exit 1; fi
+      - name: Save the stabilized dependency graph and prebuilts
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ runner.temp }}/nsh-cargo-target/debug/nsh-app-*-describe
+            ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
+            ~/.nsh/builds
+            ~/.nsh/nshms
+          key: nsh-icon-macos-graph-${{ github.run_id }}-${{ github.run_attempt }}
+  restore:
+    name: Measure graph reuse on a fresh runner
+    needs: prime
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install matching nsh
+        shell: bash
+        run: |
+          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
+          "$HOME/.local/bin/nsh" --version | grep -F 'b36c783 nightly'
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/nsh-cargo-target" >> "$GITHUB_ENV"
+          test ! -e "$RUNNER_TEMP/nsh-cargo-target"
+      - name: Restore only the prebuilt outputs and metadata
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/nsh-cargo-target/debug/nsh-app-*-describe
+            ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
+            ~/.nsh/builds
+            ~/.nsh/nshms
+          key: nsh-icon-macos-graph-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: Trace Cargo and prevent recompilation
+        shell: bash
+        run: |
+          test -z "${CARGO:-}"
+          test ! -d "$CARGO_TARGET_DIR/release/deps"
+          echo "BENCH_TRACE_FILE=$RUNNER_TEMP/nsh-cargo-trace.log" >> "$GITHUB_ENV"
+          echo "BENCH_REAL_CARGO=$(command -v cargo)" >> "$GITHUB_ENV"
+          echo "NSH_VERBOSE=1" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/nsh-bench-guard"
+          cat > "$RUNNER_TEMP/nsh-bench-guard/cargo" <<'GUARD'
+          #!/bin/bash
+          printf 'start cargo %s\n' "$1" >> "$BENCH_TRACE_FILE"
+          if [[ " $* " = *" build "* ]]; then
+            echo "Unexpected Cargo build after restoring the prebuilt binaries" >&2
+            exit 79
+          fi
+          start=$SECONDS
+          "$BENCH_REAL_CARGO" "$@"
+          result=$?
+          printf 'cargo %s took %ss (exit %s)\n' "$1" "$((SECONDS-start))" "$result" >> "$BENCH_TRACE_FILE"
+          exit "$result"
+          GUARD
+          chmod +x "$RUNNER_TEMP/nsh-bench-guard/cargo"
+          echo "$RUNNER_TEMP/nsh-bench-guard" >> "$GITHUB_PATH"
+          cat > "$RUNNER_TEMP/nsh-bench-guard/show-cache-state" <<'HELPER'
+          #!/bin/bash
+          set -eu
+          for manifest in "$HOME"/.nsh/builds/*/hack/Cargo.toml; do
+            grep '^# key:' "$manifest"
+            shasum -a 256 "${manifest%/hack/Cargo.toml}/Cargo.lock"
+          done
+          HELPER
+          chmod +x "$RUNNER_TEMP/nsh-bench-guard/show-cache-state"
+      - name: Time the first package on this runner
+        shell: bash
+        run: |
+          show-cache-state
+          : > "$BENCH_TRACE_FILE"
+          /usr/bin/time -p make build-mac
           /usr/bin/time -p codesign --verify --deep --strict dist/macos/Pairdown.app
+          cat "$BENCH_TRACE_FILE"
+          show-cache-state
+          if grep -q '^start cargo tree$' "$BENCH_TRACE_FILE"; then
+            echo "Dependency graph cache did not match on the new runner"
+          else
+            echo "Dependency graph was reused across runners"
+          fi
