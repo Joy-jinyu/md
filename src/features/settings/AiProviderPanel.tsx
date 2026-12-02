@@ -212,6 +212,17 @@ function Removal(props: { form: ReturnType<typeof providerForm> }) {
   );
 }
 
+/** 密钥存在哪（明文，nsh 没有钥匙串接口）、什么会发给服务商；规则见 .claude/rules/security.md 的 AI 编辑一条。 */
+const credentialNote = () => (IN_BROWSER
+  ? t(
+    "API 密钥以明文存在这个浏览器里，移除配置会删除。获取模型时浏览器直接把密钥发给服务商；生成时把选中的文字和操作指令直接发给服务商，不经过 Pairdown 的服务器。",
+    "Your API key is saved in plain text in this browser and is deleted when you remove the configuration. Getting models sends the key directly to your provider. Generating sends the selected text and the instruction directly to your provider, not through Pairdown’s servers.",
+  )
+  : t(
+    "API 密钥以明文存在这台电脑上 Pairdown 自己的存储里（不是钥匙串），移除配置会删除。获取模型时把密钥发给服务商；生成时把选中的文字和操作指令直接发给服务商。",
+    "Your API key is saved in plain text in Pairdown’s local storage, outside Keychain, and is deleted when you remove the configuration. Getting models sends the key to your provider. Generating sends the selected text and the instruction directly to your provider.",
+  ));
+
 export function AiProviderPanel() {
   const form = providerForm();
   const { draft, busy, notice, fetchModels, save } = form;
@@ -229,11 +240,9 @@ export function AiProviderPanel() {
           </Block>
           <Removal form={form} />
         </If>
+        <Row testID="ai-provider-credential" label={t("存在哪、发给谁", "Storage and Sharing")} description={credentialNote()} />
         <Row
           label={t("AI 编辑指南", "AI Editing Guide")}
-          description={IN_BROWSER
-            ? t("密钥保存在当前浏览器。获取模型时，浏览器直接向所选服务商发送密钥。", "The key is stored in this browser. When you get models, the browser sends the key directly to your provider.")
-            : t("密钥保存在本机。获取模型时，Pairdown 用密钥向你的服务商查询可用模型。", "The key is stored on this device. Pairdown uses it to list available models when you choose Get Models.")}
           control={<Button testID="ai-provider-guide" variant="outline" label={t("打开指南", "Open Guide")} onPress={openAiGuide} />}
         />
       </Group>
