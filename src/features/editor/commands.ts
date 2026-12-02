@@ -25,6 +25,8 @@ import { libraryView, setLibraryView, supportsFileTree } from "../library/librar
 import { openSearch } from "../library/panel-state";
 import { say } from "../library/receipt";
 import { historyOpen, quickOpenOpen, requestLibrary } from "../library/requests";
+import { AI_ACTIONS, type AiAction, aiEditLabel } from "../ai/actions";
+import { openAiGuide } from "../ai/guide-state";
 import { settingsOpen } from "../settings/open";
 import { syncOpen } from "../sync/open";
 import { reachSelection } from "./caret-follow";
@@ -49,6 +51,7 @@ export interface CommandContext {
   /** 所见即所得的会话；在源码视图里是 null，这时只有「视图」组的命令能用。 */
   session: RichEditorSession | null;
   askLink(): void;
+  openAi?(action: AiAction | null): void;
   askAtom(kind: AtomKind): void;
   /** 打开 `pos` 处原子节点的源码编辑框，里面先放着 `source`。源码视图里没有。 */
   editAtom?(kind: AtomKind, pos: number, source: string): void;
@@ -350,7 +353,16 @@ const helpLink = (id: string, label: () => string, keywords: string[]): AppComma
   act: () => void openLink(HELP_URLS[id], () => false),
 });
 
+const AI_EDITS: AppCommand[] = [
+  { id: "ai.edit", get label() { return aiEditLabel(); }, keywords: ["ai", "rgzn"], group: "编辑", act: (ctx) => ctx.openAi?.(null) },
+  ...AI_ACTIONS.map((action): AppCommand => ({
+    id: `ai.${action.id}`, get label() { return action.label(); }, keywords: ["ai", action.id], group: "编辑",
+    act: (ctx) => ctx.openAi?.(action.id),
+  })),
+];
+
 const HELP: AppCommand[] = [
+  { id: "help.ai", get label() { return t("AI 编辑指南", "AI Editing Guide"); }, keywords: ["ai", "guide", "help"], group: "帮助", act: openAiGuide },
   helpLink("help.markdown", () => t("Markdown 参考", "Markdown Reference"), ["markdown", "syntax", "reference", "yfck"]),
   helpLink("help.website", () => t("Pairdown 网站", "Pairdown Website"), ["website", "home", "wz"]),
   helpLink("help.changelog", () => t("更新日志", "Changelog"), ["changelog", "release notes", "gxrz"]),
@@ -358,7 +370,7 @@ const HELP: AppCommand[] = [
   { id: "help.shortcuts", get label() { return t("键盘快捷键", "Keyboard Shortcuts"); }, keywords: ["shortcuts", "keys", "jpkjj"], group: "帮助", act: () => settingsOpen.set(true) },
 ];
 
-export const COMMANDS: AppCommand[] = [...BLOCKS, ...FORMATS, ...EDITS, ...TABLES, ...VIEWS, ...FILES, ...HELP];
+export const COMMANDS: AppCommand[] = [...BLOCKS, ...FORMATS, ...EDITS, ...AI_EDITS, ...TABLES, ...VIEWS, ...FILES, ...HELP];
 
 export const SLASH_COMMANDS = COMMANDS.filter((c) => c.slash);
 
@@ -405,6 +417,7 @@ const NEEDS_IMAGE = new Set(IMAGE_EDITS.map((c) => c.id));
 
 /** 这条命令现在能不能用。 */
 export function available(c: AppCommand, ctx: CommandContext): boolean {
+  if (c.id.startsWith("ai.")) return ctx.session !== null && ctx.openAi !== undefined;
   if (c.id === "view.source") return ctx.toggleSource !== null;
   // 没配置同步（没有 client id）时不给入口；设置页的「同步」页签留着，那里说明怎么配
   if (c.id === "file.sync") return syncConfigured(SIGN_IN_FLOW === "web");
