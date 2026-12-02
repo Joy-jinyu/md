@@ -1,4 +1,4 @@
-name: nsh-icon cross-runner dependency cache experiment
+name: nsh-icon packaging metadata cache experiment
 
 on:
   push:
@@ -12,9 +12,9 @@ env:
 
 jobs:
   prime:
-    name: Stabilize and save the dependency graph
+    name: Capture and save packaging metadata
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,56 +30,83 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/nsh-cargo-target" >> "$GITHUB_ENV"
           test ! -e "$RUNNER_TEMP/nsh-cargo-target"
-      - name: Build cold with the new nightly
-        shell: bash
-        run: |
-          /usr/bin/time -p make build-mac
-          codesign --verify --deep --strict dist/macos/Pairdown.app
-          mv dist/macos/Pairdown.app "$RUNNER_TEMP/nsh-bench-cold.app"
-      - name: Trace Cargo during prewarming
+      - name: Restore only the prebuilt outputs and metadata
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ runner.temp }}/nsh-cargo-target/debug/nsh-app-*-describe
+            ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
+            ~/.nsh/builds
+            ~/.nsh/nshms
+          key: nsh-icon-macos-graph-46846179377-1
+          fail-on-cache-miss: true
+      - name: Install experiment-only Cargo wrapper
         shell: bash
         run: |
           test -z "${CARGO:-}"
-          echo "BENCH_TRACE_FILE=$RUNNER_TEMP/nsh-cargo-trace.log" >> "$GITHUB_ENV"
+          test ! -d "$CARGO_TARGET_DIR/release/deps"
+          echo "BENCH_METADATA_DIR=$RUNNER_TEMP/nsh-bench-metadata" >> "$GITHUB_ENV"
           echo "BENCH_REAL_CARGO=$(command -v cargo)" >> "$GITHUB_ENV"
           echo "NSH_VERBOSE=1" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/nsh-bench-guard"
+          mkdir -p "$RUNNER_TEMP/nsh-bench-guard" "$RUNNER_TEMP/nsh-bench-metadata"
           cat > "$RUNNER_TEMP/nsh-bench-guard/cargo" <<'GUARD'
           #!/bin/bash
-          printf 'start cargo %s\n' "$1" >> "$BENCH_TRACE_FILE"
-          start=$SECONDS
-          "$BENCH_REAL_CARGO" "$@"
-          result=$?
-          printf 'cargo %s took %ss (exit %s)\n' "$1" "$((SECONDS-start))" "$result" >> "$BENCH_TRACE_FILE"
-          exit "$result"
+          set -euo pipefail
+          if [[ "$#" != 7 || "$1" != metadata || "$2" != --format-version || "$3" != 1 ||
+                "$4" != --manifest-path || "$5" != "$HOME"/.nsh/builds/*/Cargo.toml ||
+                "$6" != --filter-platform || "$7" != aarch64-apple-darwin ]]; then
+            echo "Unexpected Cargo invocation: ${1:-none}" >&2
+            exit 79
+          fi
+          workspace="${5%/Cargo.toml}"
+          fingerprint() {
+            {
+              shasum -a 256 "$5" "$workspace/Cargo.lock" "$workspace/hack/Cargo.toml" nsh.json nsh.lock
+              printf '%s\n' "$@"
+              nsh --version
+              "$BENCH_REAL_CARGO" --version
+            } | shasum -a 256 | cut -d ' ' -f 1
+          }
+          if [[ "$BENCH_MODE" == capture ]]; then
+            /usr/bin/time -p "$BENCH_REAL_CARGO" "$@" > "$BENCH_METADATA_DIR/full.json"
+            fingerprint "$@" > "$BENCH_METADATA_DIR/fingerprint"
+            cat "$BENCH_METADATA_DIR/full.json"
+          else
+            test "$(fingerprint "$@")" = "$(cat "$BENCH_METADATA_DIR/fingerprint")"
+            echo "cache-hit" >> "$BENCH_METADATA_DIR/replay.log"
+            cat "$BENCH_METADATA_DIR/compact.json"
+          fi
           GUARD
           chmod +x "$RUNNER_TEMP/nsh-bench-guard/cargo"
           echo "$RUNNER_TEMP/nsh-bench-guard" >> "$GITHUB_PATH"
-          cat > "$RUNNER_TEMP/nsh-bench-guard/show-cache-state" <<'HELPER'
-          #!/bin/bash
-          set -eu
-          for manifest in "$HOME"/.nsh/builds/*/hack/Cargo.toml; do
-            grep '^# key:' "$manifest"
-            shasum -a 256 "${manifest%/hack/Cargo.toml}/Cargo.lock"
-          done
-          HELPER
-          chmod +x "$RUNNER_TEMP/nsh-bench-guard/show-cache-state"
-      - name: Package twice and verify the dependency graph is warm
+      - name: Record the reference package and compact metadata
         shell: bash
+        env:
+          BENCH_MODE: capture
         run: |
-          show-cache-state
-          : > "$BENCH_TRACE_FILE"
           /usr/bin/time -p make build-mac
-          cat "$BENCH_TRACE_FILE"
-          show-cache-state
-          mv dist/macos/Pairdown.app "$RUNNER_TEMP/nsh-bench-first.app"
-          : > "$BENCH_TRACE_FILE"
-          /usr/bin/time -p make build-mac
-          cat "$BENCH_TRACE_FILE"
-          show-cache-state
-          codesign --verify --deep --strict dist/macos/Pairdown.app
-          if grep -q '^start cargo tree$' "$BENCH_TRACE_FILE"; then exit 1; fi
-      - name: Save the stabilized dependency graph and prebuilts
+          app=dist/macos/Pairdown.app
+          codesign --verify --deep --strict "$app"
+          cp "$app/Contents/Info.plist" "$BENCH_METADATA_DIR/reference.plist"
+          codesign -d --entitlements :- "$app" > "$BENCH_METADATA_DIR/reference-entitlements.plist"
+          python3 - <<'PYMETA'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["BENCH_METADATA_DIR"])
+          full = root / "full.json"
+          raw = json.loads(full.read_text())
+          packages = [p for p in raw["packages"] if isinstance((p.get("metadata") or {}).get("nsh"), dict)]
+          assert not packages, "This measurement covers Pairdown's workspace without packaging declarations"
+          compact = {"packages": [], "resolve": {"nodes": []}}
+          output = root / "compact.json"
+          output.write_text(json.dumps(compact, separators=(",", ":")))
+          print(f"Cargo metadata: {len(raw['packages'])} packages, {full.stat().st_size} bytes")
+          print(f"Relevant metadata: {len(packages)} packages, {output.stat().st_size} bytes")
+          full.unlink()
+          PYMETA
+      - name: Save prebuilt binaries and compact packaging metadata
         uses: actions/cache/save@v4
         with:
           path: |
@@ -87,9 +114,10 @@ jobs:
             ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
             ~/.nsh/builds
             ~/.nsh/nshms
-          key: nsh-icon-macos-graph-${{ github.run_id }}-${{ github.run_attempt }}
+            ${{ runner.temp }}/nsh-bench-metadata
+          key: nsh-icon-macos-package-meta-${{ github.run_id }}-${{ github.run_attempt }}
   restore:
-    name: Measure graph reuse on a fresh runner
+    name: Package from cached metadata on a fresh runner
     needs: prime
     runs-on: macos-26
     timeout-minutes: 10
@@ -116,52 +144,58 @@ jobs:
             ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
             ~/.nsh/builds
             ~/.nsh/nshms
-          key: nsh-icon-macos-graph-${{ github.run_id }}-${{ github.run_attempt }}
+            ${{ runner.temp }}/nsh-bench-metadata
+          key: nsh-icon-macos-package-meta-${{ github.run_id }}-${{ github.run_attempt }}
           fail-on-cache-miss: true
-      - name: Trace Cargo and prevent recompilation
+      - name: Install experiment-only Cargo wrapper
         shell: bash
         run: |
           test -z "${CARGO:-}"
           test ! -d "$CARGO_TARGET_DIR/release/deps"
-          echo "BENCH_TRACE_FILE=$RUNNER_TEMP/nsh-cargo-trace.log" >> "$GITHUB_ENV"
+          echo "BENCH_METADATA_DIR=$RUNNER_TEMP/nsh-bench-metadata" >> "$GITHUB_ENV"
           echo "BENCH_REAL_CARGO=$(command -v cargo)" >> "$GITHUB_ENV"
           echo "NSH_VERBOSE=1" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/nsh-bench-guard"
+          mkdir -p "$RUNNER_TEMP/nsh-bench-guard" "$RUNNER_TEMP/nsh-bench-metadata"
           cat > "$RUNNER_TEMP/nsh-bench-guard/cargo" <<'GUARD'
           #!/bin/bash
-          printf 'start cargo %s\n' "$1" >> "$BENCH_TRACE_FILE"
-          if [[ " $* " = *" build "* ]]; then
-            echo "Unexpected Cargo build after restoring the prebuilt binaries" >&2
+          set -euo pipefail
+          if [[ "$#" != 7 || "$1" != metadata || "$2" != --format-version || "$3" != 1 ||
+                "$4" != --manifest-path || "$5" != "$HOME"/.nsh/builds/*/Cargo.toml ||
+                "$6" != --filter-platform || "$7" != aarch64-apple-darwin ]]; then
+            echo "Unexpected Cargo invocation: ${1:-none}" >&2
             exit 79
           fi
-          start=$SECONDS
-          "$BENCH_REAL_CARGO" "$@"
-          result=$?
-          printf 'cargo %s took %ss (exit %s)\n' "$1" "$((SECONDS-start))" "$result" >> "$BENCH_TRACE_FILE"
-          exit "$result"
+          workspace="${5%/Cargo.toml}"
+          fingerprint() {
+            {
+              shasum -a 256 "$5" "$workspace/Cargo.lock" "$workspace/hack/Cargo.toml" nsh.json nsh.lock
+              printf '%s\n' "$@"
+              nsh --version
+              "$BENCH_REAL_CARGO" --version
+            } | shasum -a 256 | cut -d ' ' -f 1
+          }
+          if [[ "$BENCH_MODE" == capture ]]; then
+            /usr/bin/time -p "$BENCH_REAL_CARGO" "$@" > "$BENCH_METADATA_DIR/full.json"
+            fingerprint "$@" > "$BENCH_METADATA_DIR/fingerprint"
+            cat "$BENCH_METADATA_DIR/full.json"
+          else
+            test "$(fingerprint "$@")" = "$(cat "$BENCH_METADATA_DIR/fingerprint")"
+            echo "cache-hit" >> "$BENCH_METADATA_DIR/replay.log"
+            cat "$BENCH_METADATA_DIR/compact.json"
+          fi
           GUARD
           chmod +x "$RUNNER_TEMP/nsh-bench-guard/cargo"
           echo "$RUNNER_TEMP/nsh-bench-guard" >> "$GITHUB_PATH"
-          cat > "$RUNNER_TEMP/nsh-bench-guard/show-cache-state" <<'HELPER'
-          #!/bin/bash
-          set -eu
-          for manifest in "$HOME"/.nsh/builds/*/hack/Cargo.toml; do
-            grep '^# key:' "$manifest"
-            shasum -a 256 "${manifest%/hack/Cargo.toml}/Cargo.lock"
-          done
-          HELPER
-          chmod +x "$RUNNER_TEMP/nsh-bench-guard/show-cache-state"
-      - name: Time the first package on this runner
+      - name: Measure the first package with cached metadata
         shell: bash
+        env:
+          BENCH_MODE: replay
         run: |
-          show-cache-state
-          : > "$BENCH_TRACE_FILE"
           /usr/bin/time -p make build-mac
-          /usr/bin/time -p codesign --verify --deep --strict dist/macos/Pairdown.app
-          cat "$BENCH_TRACE_FILE"
-          show-cache-state
-          if grep -q '^start cargo tree$' "$BENCH_TRACE_FILE"; then
-            echo "Dependency graph cache did not match on the new runner"
-          else
-            echo "Dependency graph was reused across runners"
-          fi
+          app=dist/macos/Pairdown.app
+          /usr/bin/time -p codesign --verify --deep --strict "$app"
+          test "$(cat "$BENCH_METADATA_DIR/replay.log")" = cache-hit
+          cmp "$BENCH_METADATA_DIR/reference.plist" "$app/Contents/Info.plist"
+          codesign -d --entitlements :- "$app" > "$RUNNER_TEMP/replayed-entitlements.plist"
+          cmp "$BENCH_METADATA_DIR/reference-entitlements.plist" "$RUNNER_TEMP/replayed-entitlements.plist"
+          echo "Cached packaging metadata consumed; Info.plist and entitlements match"
