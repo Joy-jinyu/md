@@ -29,7 +29,7 @@ test("the command filter puts prefix matches first and ignores case and spaces",
   expect(filterCommands(SLASH_COMMANDS, "")).toEqual(SLASH_COMMANDS);
 });
 
-test("only find, replace, the document list, the palette, settings, appearance and the file commands work in source-only documents", () => {
+test("only find, replace, the document list, the palette, settings, appearance, file commands and help work in source-only documents", () => {
   const ctx: CommandContext = { ui: createUi(), session: null, askLink: () => undefined, askAtom: () => undefined, toggleSource: null };
   // 网站、更新日志、反馈的链接按打包时的部署配置拼，配没配都可能，不在这里断言
   const byDeployConfig = new Set(["help.website", "help.changelog", "help.feedback"]);
@@ -54,6 +54,7 @@ test("only find, replace, the document list, the palette, settings, appearance a
     "file.open",
     "file.saveAs",
     "file.exportHtml",
+    "help.ai",
     "help.markdown",
     "help.shortcuts",
   ]);

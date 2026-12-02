@@ -30,7 +30,10 @@
     "webview": { "hosts": [] },
     "network": {
       "hosts": ["api.github.com", "github.com", "gist.githubusercontent.com"],
-      "http": [{ "host": "*", "methods": ["GET"] }]
+      "http": [
+        { "host": "*", "methods": ["GET"] },
+        { "host": "*", "schemes": ["https"], "methods": ["POST"] }
+      ]
     }
   },
   "fileTypes": [{ "name": "Markdown", "extensions": ["md", "markdown"], "role": "editor" }],

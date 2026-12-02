@@ -24,6 +24,7 @@ jobs:
       PAIRDOWN_SITE: ${{ secrets.PAIRDOWN_SITE }}
       PAIRDOWN_GITHUB_CLIENT_ID: ${{ secrets.PAIRDOWN_GITHUB_CLIENT_ID }}
       PAIRDOWN_REPO: ${{ github.repository }}
+      PAIRDOWN_AI_WEB_ORIGINS: ${{ vars.PAIRDOWN_AI_WEB_ORIGINS }}
       PAIRDOWN_AUTHOR_NAME: ${{ secrets.PAIRDOWN_AUTHOR_NAME }}
       PAIRDOWN_AUTHOR_URL: ${{ secrets.PAIRDOWN_AUTHOR_URL }}
     steps:

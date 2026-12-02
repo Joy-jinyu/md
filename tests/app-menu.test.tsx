@@ -83,7 +83,7 @@ test("the macOS menu bar follows Typora's menus and updates language without cha
   expect(entries("视图")).toEqual(["源码视图 mod+alt+/", "—", "侧栏", "大纲 mod+shift+l", "文章 ctrl+mod+2", "文件树 ctrl+mod+3", "搜索全部文档 mod+shift+f", "—", "专注模式 mod+alt+j", "打字机模式 f9", "—", "命令面板 mod+shift+p"]);
   expect(entries("主题")).toEqual(["跟随系统", "浅色", "深色"]);
   expect(roles("窗口")).toEqual(["minimize", "zoom", "toggleFullScreen"]);
-  expect(entries("帮助")).toEqual(["Markdown 参考", "—", "Pairdown 网站", "更新日志", "反馈问题…", "—", "键盘快捷键"]);
+  expect(entries("帮助")).toEqual(["Markdown 参考", "AI 编辑指南", "—", "Pairdown 网站", "更新日志", "反馈问题…", "—", "键盘快捷键"]);
 
   await app.keyboard.press("mod+,");
   await app.press("id:settings-tab-language");
@@ -95,6 +95,7 @@ test("the macOS menu bar follows Typora's menus and updates language without cha
   expect(roles("Edit")).toEqual(["undo", "redo", "cut", "copy", "paste", "selectAll"]);
   expect(entries("View")).toContain("Focus Mode mod+alt+j");
   expect(entries("Themes")).toEqual(["Use System Setting", "Light", "Dark"]);
+  expect(entries("Help")).toContain("AI Editing Guide");
 });
 
 test("menu items tick what is on and dim what cannot run in source view", async () => {

@@ -3,9 +3,15 @@ import { log } from "../../log";
 import { cleanup, Clipboard, effect, type JSX, signal, untracked, View } from "nsh";
 import { chain, RichEditor, type RichEditorSession, scrollIntoView, setTextSelection } from "nsh/base";
 import { phrase, t } from "../../i18n";
-import { droppedPaths, PLAIN_PASTE_KEY } from "../../platform";
-import { markChanged } from "../../store/document";
+import { APPLE_KEYS, droppedPaths, PLAIN_PASTE_KEY } from "../../platform";
+import { markChanged, saveState } from "../../store/document";
 import { Notice } from "../../ui/notice";
+import { type AiAction } from "../ai/actions";
+import { AiEditDialog } from "../ai/AiEditDialog";
+import { aiGuideOpen } from "../ai/guide-state";
+import { type AiSelection, captureAiSelection } from "../ai/selection";
+import { say } from "../library/receipt";
+import { settingsOpen } from "../settings/open";
 import { AtomPrompt, createAtomPrompt } from "./AtomPrompt";
 import { BlockFullView } from "./BlockFullView";
 import { BlockHandle, createBlockHandle } from "./BlockHandle";
@@ -39,7 +45,7 @@ import { createSourceView } from "./source-view";
 import { createTableBar, TableBar } from "./TableBar";
 import { convertTyped, createTypedTracker } from "./typing";
 import { TopBar } from "./TopBar";
-import { createUi, provideEditorFocus } from "./ui-state";
+import { createUi, provideEditorFocus, registerTransient } from "./ui-state";
 import { currentDoc } from "./doc-json";
 
 /** 顶栏的标题和字数、大纲、查找高亮在停手多久后重算（毫秒）；体感值，不追求实时。 */
@@ -96,7 +102,7 @@ function pastePlain(session: RichEditorSession) {
   );
 }
 
-export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string) => boolean; notices?: () => JSX.Element }) {
+export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string) => boolean; notices?: () => JSX.Element; checkAiSource: () => Promise<boolean> }) {
   const { session, keys, tableKeys, dump } = props.doc;
   const ui = createUi();
   const opening = currentDoc(session) as Node;
@@ -192,6 +198,27 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     highlight.dispose();
   });
 
+  const aiEdit = signal<{ pick: AiAction | null; selection: AiSelection | null; invalidSelection: boolean } | null>(null);
+  const showAi = (pick: AiAction | null = null) => {
+    const range = selectionRange(session);
+    const selection = range.type === "text" && range.from < range.to
+      ? captureAiSelection(dump(), session.getJSON(), range.from, range.to)
+      : null;
+    aiEdit.set({ pick, selection, invalidSelection: range.from < range.to && !selection });
+  };
+  const hideAi = () => {
+    const wasOpen = aiEdit() !== null;
+    aiEdit.set(null);
+    return wasOpen;
+  };
+  const closeAi = () => {
+    hideAi();
+    setTimeout(() => {
+      if (!settingsOpen() && !aiGuideOpen() && !source.isOn()) session.focus();
+    }, 0);
+  };
+  registerTransient(() => aiEdit() !== null, hideAi);
+
   const ctx: CommandContext = {
     ui,
     get session() {
@@ -199,6 +226,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     },
     askLink: link.show,
     askAtom: atom.insert,
+    openAi: showAi,
     editAtom: atom.edit,
     toggleSource: source.toggle,
     codeBlock: { chooseLanguage: overlays.chooseLanguage, copy: overlays.copy },
@@ -290,7 +318,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
    * 查找条开着但人回到正文里打字时也照常出，不然斜杠菜单看不见却还在接回车。
    */
   const bubble = () => {
-    if (ui.paletteOpen()) return undefined;
+    if (ui.paletteOpen() || aiEdit()) return undefined;
     if (link.isOpen()) return <LinkPrompt prompt={link} onAnchor={anchor} />;
     const target = atom.target();
     if (target) return <AtomPrompt prompt={atom} kind={target.kind} session={session} />;
@@ -299,7 +327,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
     if (emoji.isOpen()) return <EmojiMenu emoji={emoji} session={session} />;
     switch (bar.mode()) {
       case "selection":
-        return <FormatBar session={session} revision={revision} onLink={link.show} />;
+        return <FormatBar session={session} revision={revision} onLink={link.show} onAi={() => showAi()} />;
       case "link":
         return <LinkCard session={session} link={link} onAnchor={anchor} />;
       case "image":
@@ -322,7 +350,16 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
   const bubbleSpot = (): { placement: "top" | "bottom"; offset: number } => {
     if (!bubbleAbove()) return { placement: "bottom", offset: 8 };
     void revision();
-    const r = session.pageCoordsAtPos(selectionRange(session).from) as Rect | null;
+    const { from } = selectionRange(session);
+    const r = session.pageCoordsAtPos(from) as Rect | null;
+    // 选区紧接图片时，把较宽的格式条放到下面。
+    if (r) {
+      const current = session.findParentNode("paragraph", from) as { pos: number } | null;
+      if (current && current.pos > 0) {
+        const above = session.findParentNode("paragraph", current.pos - 1) as { node: Node } | null;
+        if (above?.node.content?.some((node) => node.type === "image")) return { placement: "bottom", offset: 8 };
+      }
+    }
     if (!r || r.y < 200) return { placement: "top", offset: 8 };
     return framedAt(session, r.x, r.y - LINE_GAP - BAR_HEIGHT + 2) ? { placement: "bottom", offset: 8 } : { placement: "top", offset: LINE_GAP };
   };
@@ -410,6 +447,22 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
         <If when={source.view()}>{(v) => <SourcePane text={v().text} find={sourceFind} onChange={sourceEdited} onReady={source.ready} />}</If>
       </WithSidebar>
       <BlockFullView />
+      <If when={aiEdit()}>{(dialog) => (
+        <AiEditDialog pick={dialog().pick} selection={dialog().selection} invalidSelection={dialog().invalidSelection}
+          current={async () => {
+            const matches = () => aiEdit() !== null && !source.isOn() && saveState().kind !== "conflict" && dump() === dialog().selection?.markdown;
+            return matches() && await props.checkAiSource() && matches();
+          }}
+          apply={(markdown) => {
+            const before = dialog().selection?.markdown;
+            if (before && before !== markdown) {
+              props.doc.replaceMarkdown(before, markdown);
+              const undoKey = APPLE_KEYS ? "⌘Z" : "Ctrl+Z";
+              say(() => t(`已替换选区。按 ${undoKey} 撤销。`, `Selection replaced. Press ${undoKey} to undo.`), "info");
+            }
+          }}
+          close={closeAi} />
+      )}</If>
       <CommandPalette ctx={ctx} headings={() => (source.isOn() ? [] : freshHeadings())} run={run} onJump={(h) => jumpTo(session, h)} onClose={refocus} />
     </View>
   );

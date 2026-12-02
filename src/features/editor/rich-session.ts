@@ -1,5 +1,5 @@
 /** 把一篇 Markdown 读进编辑器会话，以及会话上挂的插件。 */
-import { createRichEditor, defineExtension, link, RichEditorPlugin, type RichEditorSession, suggestion } from "nsh/base";
+import { createRichEditor, defineExtension, link, RichEditorPlugin, type RichEditorSession, setMeta, suggestion } from "nsh/base";
 import { CODE_FOLD_KEY } from "./code-fold";
 import { bindOrigin, dumpMarkdown, loadMarkdown } from "./convert";
 import { ImageView } from "./ImageView";
@@ -28,6 +28,7 @@ export interface RichOpened {
   dump: () => string;
   /** 换成另一份 Markdown（从源码视图切回来时用）；撤销历史不断。读不进时抛错，会话不变。 */
   load: (markdown: string) => void;
+  replaceMarkdown: (before: string, after: string) => void;
 }
 
 /** 把 Markdown 读进一个新会话；转换层或 schema 不认时抛错，由调用方退到源码方式。 */
@@ -63,10 +64,38 @@ export function openRich(markdown: string): RichOpened {
     return pasteMarkdown(session, clipboard);
   });
   let origin = bindOrigin(first.pending, session.getJSON());
-  const load = (next: string) => {
+  const exactOrigins = new Map<string, ReturnType<typeof bindOrigin>>();
+  const remember = (json: ReturnType<typeof session.getJSON>, saved: ReturnType<typeof bindOrigin>) => {
+    const key = JSON.stringify(json);
+    exactOrigins.delete(key);
+    exactOrigins.set(key, saved);
+    // 和编辑器撤销历史一样，只保留最近的切片。
+    if (exactOrigins.size > 100) {
+      const oldest = exactOrigins.keys().next().value;
+      if (oldest !== undefined) exactOrigins.delete(oldest);
+    }
+  };
+  const bindMarkdown = (next: string) => {
     const { json, pending } = loadMarkdown(next);
     session.setContent(json, "json");
     origin = bindOrigin(pending, session.getJSON());
   };
-  return { session, keys, tableKeys, dump: () => dumpMarkdown(currentDoc(session), origin), load };
+  const load = (next: string) => {
+    bindMarkdown(next);
+    exactOrigins.clear();
+  };
+  const dump = () => {
+    const json = currentDoc(session);
+    if (exactOrigins.size) origin = exactOrigins.get(JSON.stringify(json)) ?? origin;
+    return dumpMarkdown(json, origin);
+  };
+  const replaceMarkdown = (before: string, after: string) => {
+    const beforeJson = currentDoc(session);
+    remember(beforeJson, bindOrigin(loadMarkdown(before).pending, beforeJson));
+    session.run(setMeta("closeHistory$", true));
+    bindMarkdown(after);
+    session.run(setMeta("closeHistory$", true));
+    remember(currentDoc(session), origin);
+  };
+  return { session, keys, tableKeys, dump, load, replaceMarkdown };
 }

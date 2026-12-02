@@ -8,6 +8,7 @@ import { Icon } from "../../ui/icon";
 import { IconButton } from "../../ui/icon-button";
 import { currentOverrides, sanitize } from "../editor/keybindings";
 import { returnFocusToEditor } from "../editor/ui-state";
+import { AiProviderPanel } from "./AiProviderPanel";
 import { GatewayPanel } from "./GatewayPanel";
 import { ImageHostPanel } from "./ImageHostPanel";
 import { LanguagePanel } from "./LanguagePanel";
@@ -162,6 +163,8 @@ function sectionBodies(ed: ShortcutEditor, show: (id: SectionId) => void, focusS
         return <GatewayPanel />;
       case "image-host":
         return <ImageHostPanel onGoGateway={goGateway} />;
+      case "ai-provider":
+        return <AiProviderPanel />;
       case "sync":
         return <SyncPanel />;
     }
