@@ -30,18 +30,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # 跟 nsh nightly（.claude/rules/tools.md），和本机可能差一天
-      - name: 安装 nsh
-        env:
-          NSH_VERSION: nightly
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/nsh" component add web
-      # 网关、Worker 的测试直接跑 .mts，要 Node ≥ 23.6
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
+      - uses: ./.github/actions/nsh-build
+        with:
+          target: web
       - run: make verify
       - run: make build-web
       - name: 发布到 Cloudflare

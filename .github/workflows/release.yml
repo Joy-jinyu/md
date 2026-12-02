@@ -7,6 +7,9 @@ on:
       - Makefile
       - nsh.json
       - .github/workflows/release.yml
+      - .github/actions/nsh-build/**
+      - scripts/nsh-cargo-cache/**
+      - nsh.lock
   push:
     tags: ['v*']
 
@@ -25,15 +28,15 @@ concurrency:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - target: verify
             runner: ubuntu-latest
           - target: macos-arm64
-            runner: macos-15
+            runner: macos-26
     runs-on: ${{ matrix.runner }}
     env:
-      NSH_VERSION: nightly
       PAIRDOWN_SITE: ${{ secrets.PAIRDOWN_SITE }}
       PAIRDOWN_GITHUB_CLIENT_ID: ${{ secrets.PAIRDOWN_GITHUB_CLIENT_ID }}
       PAIRDOWN_REPO: ${{ github.repository }}
@@ -56,20 +59,16 @@ jobs:
             test "$GITHUB_REF_NAME" = "v$version"
           fi
           echo "RELEASE_TAG=v$version" >> "$GITHUB_ENV"
-      - name: 安装 nsh
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/nsh-build
+        with:
+          target: ${{ matrix.target == 'verify' && 'verify' || 'macos' }}
       - name: 运行测试和类型检查
         if: matrix.target == 'verify'
-        run: |
-          nsh component add web
-          make verify
+        run: /usr/bin/time -p make verify
       - name: 打包并核对 macOS 应用
         if: matrix.target == 'macos-arm64'
         run: |
-          # 使用同版本 nsh 附带的运行时，避免重新编译原生运行时。
-          NSH_RUNTIME="$HOME/.nsh/runtime" make build-mac
+          /usr/bin/time -p make build-mac
           app=dist/macos/Pairdown.app
           executable="$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Contents/Info.plist")"
           test "$(lipo -archs "$app/Contents/MacOS/$executable")" = arm64

@@ -1,0 +1,47 @@
+name: 准备 nsh 构建
+description: 安装 nsh nightly 并复用已编译的应用运行时
+inputs:
+  target:
+    description: 构建目标（verify、web 或 macos）
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: 安装 nsh nightly
+      id: toolchain
+      shell: bash
+      env:
+        NSH_BUILD_TARGET: ${{ inputs.target }}
+      run: |
+        curl -fsSL https://raw.githubusercontent.com/longbridge/nsh/nightly/website/public/install.sh | sh
+        nsh="$HOME/.local/bin/nsh"
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        case "$NSH_BUILD_TARGET" in
+          verify) "$nsh" component add web ;;
+          web)
+            "$nsh" component add web
+            rustup target add wasm32-unknown-unknown
+            if ! command -v llvm-ar >/dev/null || ! command -v wasm-ld >/dev/null; then
+              sudo apt-get update
+              sudo apt-get install -y llvm lld
+            fi
+            ;;
+          macos)
+            echo "NSH_PACKAGE_METADATA_CACHE=1" >> "$GITHUB_ENV"
+            ;;
+        esac
+        echo "CARGO_TARGET_DIR=$RUNNER_TEMP/nsh-cargo-target" >> "$GITHUB_ENV"
+        fingerprint=$({ "$nsh" --version; rustc -Vv; cargo -V; } | shasum -a 256 | cut -d ' ' -f 1)
+        echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+
+    - name: 恢复 nsh 构建缓存
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ runner.temp }}/nsh-cargo-target/debug/nsh-app-*-describe
+          ${{ runner.temp }}/nsh-cargo-target/debug/nsh-app-*-test
+          ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
+          ${{ runner.temp }}/nsh-cargo-target/wasm32-unknown-unknown/web/*.wasm
+          ~/.nsh/builds
+          ~/.nsh/nshms
+        key: nsh-app-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.toolchain.outputs.fingerprint }}-${{ hashFiles('nsh.lock', '.github/actions/nsh-build/action.yml', 'scripts/nsh-cargo-cache/cargo') }}
