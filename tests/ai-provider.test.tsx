@@ -138,3 +138,21 @@ test("browser Anthropic requests declare direct access only to the official orig
     app.dispose();
   }
 });
+
+test("the model settings say the key is kept in plain text and that selected text goes straight to the provider", async () => {
+  for (const [platform, where] of [["web", "in this browser"], ["macos", "outside Keychain"]] as const) {
+    const app = await open("../App.tsx", { ...MAC, platform, modules: memoryFs().modules });
+    try {
+      await app.waitFor("id:pairdown-ready");
+      await app.keyboard.press("mod+,");
+      await app.press("id:settings-tab-ai-provider");
+      await app.waitFor("id:ai-provider-credential");
+      const said = app.texts().find((text) => text.startsWith("Your API key is saved in plain text")) ?? "";
+      expect(said.includes(where)).toBe(true);
+      expect(said.includes("deleted when you remove the configuration")).toBe(true);
+      expect(said.includes("sends the selected text and the instruction directly to your provider")).toBe(true);
+    } finally {
+      app.dispose();
+    }
+  }
+});

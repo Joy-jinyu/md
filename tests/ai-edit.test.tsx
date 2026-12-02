@@ -72,6 +72,38 @@ test("AI Edit changes only the selected paragraph and Undo restores exact Markdo
   expect(disk.library()["Plan.md"]).toBe(original);
 });
 
+test("typing right after undoing an AI replacement keeps the restored paragraph's original Markdown", async () => {
+  const original = "# Plan\n\nPlease finish 2 * 3 release notes soon.\n\nKeep this.\n";
+  const disk = memoryFs({ "Plan.md": original });
+  const app = await open("../App.tsx", {
+    ...mac,
+    modules: disk.modules,
+    storage: {
+      [AI_PROVIDER_KEY]: JSON.stringify({ kind: "openai", baseUrl: "https://models.example.com/v1", apiKey: "fake", model: "fixture" }),
+    },
+    network: {
+      "POST https://models.example.com/v1/chat/completions": { status: 200, body: JSON.stringify({ choices: [{ message: { content: "Finish the release notes." } }] }) },
+    },
+  });
+  await app.waitFor("text:Please finish 2 * 3 release notes soon.");
+  await app.press("text:Please finish 2 * 3 release notes soon.");
+  await palette(app, "选中当前行");
+  await palette(app, "精简");
+  await app.waitFor("id:ai-send-scope");
+  await app.press("label:生成预览");
+  await app.waitFor("text:Finish the release notes.");
+  await app.press("label:替换选区");
+  await app.waitFor("id:editor >> text:Finish the release notes.");
+  await app.wait(1150);
+  await app.keyboard.press("mod+z");
+  await app.waitFor("id:editor >> text:Please finish 2 * 3 release notes soon.");
+  // 撤销后在自动保存（800ms）之前接着打字：保存时文档已和撤销那一刻不同
+  await app.press("text:Keep this.");
+  await app.keyboard.press("z");
+  await app.wait(1150);
+  expect(disk.library()["Plan.md"]).toBe("# Plan\n\nPlease finish 2 * 3 release notes soon.\n\nKeep this.z\n");
+});
+
 test("a stale AI preview does not replace a file changed elsewhere", async () => {
   const disk = memoryFs({ "Plan.md": "Please finish the notes.\n" });
   const app = await open("../App.tsx", {

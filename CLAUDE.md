@@ -35,7 +35,7 @@ Sync         GitHub REST API (fetch), one secret Gist per document.
 Sign-in      Web: Browser OAuth. The site's own Worker exchanges the code for a token at same-origin /token and keeps the client secret off the frontend.
              macOS: OAuth Device Flow, which requires no client secret.
 Config       Deployment values live outside the repository: PAIRDOWN_SITE (site origin), PAIRDOWN_GITHUB_CLIENT_ID,
-             PAIRDOWN_REPO, optional PAIRDOWN_AUTHOR_NAME / PAIRDOWN_AUTHOR_URL (landing footer and structured data link back to the author's site). Locally in .env (see .env.example; shell variables win), in CI as repository secrets. Read and validated only in
+             PAIRDOWN_REPO, optional PAIRDOWN_AUTHOR_NAME / PAIRDOWN_AUTHOR_URL (landing footer and structured data link back to the author's site), optional PAIRDOWN_AI_WEB_ORIGINS (extra HTTPS model origins the web app may call for AI Edit; a repository variable in CI). Locally in .env (see .env.example; shell variables win), in CI as repository secrets. Read and validated only in
              scripts/deploy-config.mjs. make config writes them
              to src/app-config.gen.ts (not committed); every make target that runs nsh does this first.
              The Worker gets GITHUB_CLIENT_ID via wrangler --var at deploy; GITHUB_CLIENT_SECRET is a Cloudflare Worker secret.
