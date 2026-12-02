@@ -11,10 +11,12 @@ runs:
       id: toolchain
       shell: bash
       env:
+        NSH_VERSION: nightly
         NSH_BUILD_TARGET: ${{ inputs.target }}
       run: |
         curl -fsSL https://raw.githubusercontent.com/longbridge/nsh/nightly/website/public/install.sh | sh
         nsh="$HOME/.local/bin/nsh"
+        "$nsh" --version | grep -F " nightly "
         echo "$HOME/.local/bin" >> "$GITHUB_PATH"
         case "$NSH_BUILD_TARGET" in
           verify) "$nsh" component add web ;;
