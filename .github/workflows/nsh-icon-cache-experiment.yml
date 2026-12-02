@@ -13,8 +13,8 @@ env:
 jobs:
   prime:
     name: Stabilize and save the dependency graph
-    runs-on: macos-15
-    timeout-minutes: 10
+    runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,25 +26,20 @@ jobs:
         shell: bash
         run: |
           curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
-          "$HOME/.local/bin/nsh" --version | grep -F 'b36c783 nightly'
+          "$HOME/.local/bin/nsh" --version | grep -F 'fef6c64 nightly'
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/nsh-cargo-target" >> "$GITHUB_ENV"
           test ! -e "$RUNNER_TEMP/nsh-cargo-target"
-      - name: Restore only the prebuilt outputs and metadata
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ${{ runner.temp }}/nsh-cargo-target/debug/nsh-app-*-describe
-            ${{ runner.temp }}/nsh-cargo-target/release/nsh-app-*-macos-app
-            ~/.nsh/builds
-            ~/.nsh/nshms
-          key: nsh-icon-macos-thin-46624607950-1
-          fail-on-cache-miss: true
-      - name: Trace Cargo and prevent recompilation
+      - name: Build cold with the new nightly
+        shell: bash
+        run: |
+          /usr/bin/time -p make build-mac
+          codesign --verify --deep --strict dist/macos/Pairdown.app
+          mv dist/macos/Pairdown.app "$RUNNER_TEMP/nsh-bench-cold.app"
+      - name: Trace Cargo during prewarming
         shell: bash
         run: |
           test -z "${CARGO:-}"
-          test ! -d "$CARGO_TARGET_DIR/release/deps"
           echo "BENCH_TRACE_FILE=$RUNNER_TEMP/nsh-cargo-trace.log" >> "$GITHUB_ENV"
           echo "BENCH_REAL_CARGO=$(command -v cargo)" >> "$GITHUB_ENV"
           echo "NSH_VERBOSE=1" >> "$GITHUB_ENV"
@@ -52,10 +47,6 @@ jobs:
           cat > "$RUNNER_TEMP/nsh-bench-guard/cargo" <<'GUARD'
           #!/bin/bash
           printf 'start cargo %s\n' "$1" >> "$BENCH_TRACE_FILE"
-          if [[ " $* " = *" build "* ]]; then
-            echo "Unexpected Cargo build after restoring the prebuilt binaries" >&2
-            exit 79
-          fi
           start=$SECONDS
           "$BENCH_REAL_CARGO" "$@"
           result=$?
@@ -100,7 +91,7 @@ jobs:
   restore:
     name: Measure graph reuse on a fresh runner
     needs: prime
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -113,7 +104,7 @@ jobs:
         shell: bash
         run: |
           curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
-          "$HOME/.local/bin/nsh" --version | grep -F 'b36c783 nightly'
+          "$HOME/.local/bin/nsh" --version | grep -F 'fef6c64 nightly'
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/nsh-cargo-target" >> "$GITHUB_ENV"
           test ! -e "$RUNNER_TEMP/nsh-cargo-target"
