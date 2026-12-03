@@ -299,4 +299,4 @@ export function readImageFile(path: string): Promise<Uint8Array> {
 export const SIGN_IN_FLOW: "web" | "device" = IN_BROWSER ? "web" : "device";
 
 export { createMacLibraryFolder, macLibraryFolders, macLibraryInfo, macLibraryPath } from "./macos/file-store";
-export { revealInFinder, trashMacLibraryFolder } from "./macos/reveal";
+export { revealInFinder, revealLibraryLink, trashMacLibraryFolder } from "./macos/reveal";

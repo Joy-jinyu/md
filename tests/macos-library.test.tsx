@@ -285,9 +285,8 @@ test("moving into a folder with a document of the same name leaves both files in
 });
 
 test("a document that is a symbolic link is not moved, and the receipt says why", async () => {
-  const outside = `${HOME}/Elsewhere/Linked.md`;
-  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: BETA });
-  disk.link("Linked.md", outside);
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Original.md": BETA });
+  disk.link("Linked.md", "Original.md");
   disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
   const app = await openMac(disk);
   await showDocuments(app);
@@ -296,25 +295,126 @@ test("a document that is a symbolic link is not moved, and the receipt says why"
   await app.press("id:move-folder-path-Notes");
   await app.press("id:confirm-move-document");
   await app.waitFor("text:没能移动「Linked」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
-  expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
-  expect(disk.files.get(outside)).toBe(BETA);
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Original.md": BETA });
   expect(app.shows("id:doc-Linked.md")).toBe(true);
 });
 
-test("a document inside a symbolically linked folder is not moved into the library", async () => {
-  const outside = `${HOME}/Dropbox/notes/Shared.md`;
-  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: BETA });
-  disk.link("Ext", `${HOME}/Dropbox/notes`);
+test("a document inside a symbolically linked folder is not moved through the link", async () => {
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Source/Shared.md": BETA });
+  disk.link("Alias", `${LIBRARY}/Source`);
   disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
   const app = await openMac(disk);
   await showDocuments(app);
-  await app.waitFor("id:doc-Ext/Shared.md");
-  await app.rightClick("id:doc-Ext/Shared.md");
+  await app.waitFor("id:doc-Alias/Shared.md");
+  await app.rightClick("id:doc-Alias/Shared.md");
   await app.chooseMenuItem("移动到文件夹…");
   await app.press("id:move-folder-path-Notes");
   await app.press("id:confirm-move-document");
   await app.waitFor("text:没能移动「Shared」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Source/Shared.md": BETA });
+});
+
+test("documents reached through links that already point outside the library are not listed, so they cannot be moved", async () => {
+  const file = `${HOME}/Elsewhere/Linked.md`;
+  const folderFile = `${HOME}/Dropbox/notes/Shared.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, [file]: BETA, [folderFile]: BETA });
+  disk.link("Linked.md", file);
+  disk.link("Ext", `${HOME}/Dropbox/notes`);
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk);
+  await showDocuments(app);
+  await app.waitFor("id:doc-Alpha.md");
+  expect(app.shows("id:doc-Linked.md")).toBe(false);
+  expect(app.shows("id:doc-Ext/Shared.md")).toBe(false);
   expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
+  expect(disk.files.get(file)).toBe(BETA);
+  expect(disk.files.get(folderFile)).toBe(BETA);
+});
+
+test("moving a document retargeted outside the library through a symbolic link is refused", async () => {
+  const outside = `${HOME}/Elsewhere/Linked.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Original.md": BETA, [outside]: BETA });
+  disk.link("Linked.md", "Original.md");
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk);
+  await showDocuments(app);
+  await app.rightClick("id:doc-Linked.md");
+  await app.chooseMenuItem("移动到文件夹…");
+  await app.press("id:move-folder-path-Notes");
+  disk.link("Linked.md", outside);
+  await app.press("id:confirm-move-document");
+  await app.waitFor("text:没能移动「Linked」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Original.md": BETA });
+  expect(disk.files.get(outside)).toBe(BETA);
+  expect(app.shows("id:doc-Linked.md")).toBe(true);
+});
+
+test("moving a document in a linked folder retargeted outside the library is refused", async () => {
+  const outside = `${HOME}/Dropbox/notes/Shared.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Source/Shared.md": BETA, [outside]: BETA });
+  disk.link("Alias", `${LIBRARY}/Source`);
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk);
+  await showDocuments(app);
+  await app.waitFor("id:doc-Alias/Shared.md");
+  await app.rightClick("id:doc-Alias/Shared.md");
+  await app.chooseMenuItem("移动到文件夹…");
+  await app.press("id:move-folder-path-Notes");
+  disk.link("Alias", `${HOME}/Dropbox/notes`);
+  await app.press("id:confirm-move-document");
+  await app.waitFor("text:没能移动「Shared」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Source/Shared.md": BETA });
+  expect(disk.files.get(outside)).toBe(BETA);
+});
+
+test("the file tree reveals the exact outside link in Finder and explains missing in-library targets without an action", async () => {
+  const outside = `${HOME}/Elsewhere/Shared.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Notes/Inside.md": ALPHA, [outside]: BETA });
+  disk.link("claude", `${HOME}/Elsewhere`);
+  disk.link("Notes/Shared.md", "../../../Elsewhere/Shared.md");
+  disk.link("Missing", "Notes/Missing");
+  disk.link("Missing outside.md", `${HOME}/Elsewhere/Missing.md`);
+  disk.link("Blocked", "Notes");
+  const fs = disk.modules["fs/promises"];
+  const readdir = fs.readdir;
+  fs.readdir = (path) => {
+    if (path === `${LIBRARY}/Blocked`) throw new Error("EACCES");
+    return readdir(path);
+  };
+  const commands: string[][] = [];
+  const app = await open("../App.tsx", { ...MAC, storage: { [LAST_OPENED_KEY]: "Alpha.md" }, modules: {
+    ...disk.modules,
+    process: { run: (command: string, args: string[]) => {
+      commands.push([command, ...args]);
+      return { code: 0, stdout: "", stderr: "" };
+    } },
+  } });
+  await showDocuments(app);
+  await app.rightClick("id:doc-Alpha.md");
+  await app.chooseMenuItem("文件树（树状视图）");
+  await app.waitFor("id:unavailable-link-claude >> text:文库外");
+  await app.waitFor("id:unavailable-link-Missing >> text:链接目标不存在");
+  await app.waitFor("id:unavailable-link-Missing outside.md >> text:文库外");
+  expect(app.shows("id:reveal-link-Missing outside.md")).toBe(true);
+  await app.waitFor("id:unavailable-link-Blocked >> text:链接不可用");
+  expect(app.shows("id:reveal-link-Missing")).toBe(false);
+  expect(app.shows("id:reveal-link-Blocked")).toBe(false);
+  expect(app.shows("id:folder-claude")).toBe(false);
+  expect(app.shows("id:folder-Blocked")).toBe(false);
+  await app.press("id:folder-Notes");
+  await app.waitFor("id:doc-Notes/Inside.md");
+  await app.waitFor("id:unavailable-link-Notes/Shared.md >> text:文库外");
+  expect(app.shows("id:doc-Notes/Shared.md")).toBe(false);
+  expect(app.shows("id:receipt")).toBe(false);
+  await app.press("id:reveal-link-claude");
+  await app.waitUntil(() => commands.length === 1);
+  await app.press("id:reveal-link-Notes/Shared.md");
+  await app.waitUntil(() => commands.length === 2);
+  expect(commands).toEqual([
+    ["/usr/bin/open", "-R", `${LIBRARY}/claude`],
+    ["/usr/bin/open", "-R", `${LIBRARY}/Notes/Shared.md`],
+  ]);
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Notes/Inside.md": ALPHA });
   expect(disk.files.get(outside)).toBe(BETA);
 });
 
