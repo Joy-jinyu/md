@@ -16,7 +16,7 @@ def run_command(page, name):
     page.keyboard.press("ControlOrMeta+Shift+p")
     palette = page.get_by_test_id("palette")
     palette.get_by_placeholder("Type a command or heading…").fill(name)
-    palette.get_by_text(name, exact=True).click()
+    palette.get_by_text(name, exact=True).filter(visible=True).click()
     expect(palette).to_be_hidden()
 
 
@@ -82,7 +82,7 @@ class WebTests(unittest.TestCase):
                 settings.get_by_test_id("ai-provider-load").click()
                 expect(page.get_by_test_id("ai-provider-notice")).to_contain_text("1 model available")
                 settings.get_by_role("combobox", name="Model").click()
-                page.get_by_text("fixture-model", exact=True).click()
+                page.get_by_text("fixture-model", exact=True).filter(visible=True).click()
                 settings.get_by_test_id("ai-provider-save").click()
                 expect(page.get_by_test_id("ai-provider-notice")).to_contain_text("Settings saved.")
                 self.assertEqual(calls, [("GET", f"{base}/models", f"Bearer {key}", None)])
@@ -92,7 +92,7 @@ class WebTests(unittest.TestCase):
                 page.keyboard.insert_text(original)
                 page.keyboard.press("Enter")
                 page.keyboard.insert_text(untouched)
-                editor.get_by_text(original, exact=True).click()
+                editor.get_by_text(original, exact=True).filter(visible=True).click()
                 run_command(page, "Select Current Line")
                 page.get_by_test_id("bar-ai-edit").click()
                 dialog.get_by_role("button", name="Shorten").click()
@@ -129,7 +129,7 @@ class WebTests(unittest.TestCase):
                 editor = page.get_by_test_id("editor")
                 expect(editor).to_be_visible()
                 placeholder = editor.get_by_role("button", name="Start writing here…")
-                saved = page.get_by_text("Saved", exact=True)
+                saved = page.get_by_text("Saved", exact=True).filter(visible=True)
 
                 first_title = "First document"
                 placeholder.click()
