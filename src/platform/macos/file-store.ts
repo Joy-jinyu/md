@@ -143,18 +143,16 @@ async function walk(fs: Fs, root: string, rel: string, depth: number, out: strin
     if (sweep && TEMP_FILE.test(name)) await fs.unlink(abs).catch((e: unknown) => log.warn("old temp file not removed", path, e));
     if (name.startsWith(".")) continue;
     let linked = false;
-    let outside = false;
     try {
       let { mode } = await fs.lstat(abs);
       linked = isLink(mode);
       if (linked) {
-        outside = pointsOutside(root, path, await fs.readlink(abs));
-        if (outside && !listing) continue;
-        ({ mode } = await fs.stat(abs));
-        if (outside) {
+        // 不 stat 库外目标：真机上 nsh 对授权范围外的目标一律报 EACCES（目标不存在也一样），分不出「不存在」
+        if (pointsOutside(root, path, await fs.readlink(abs))) {
           listing?.unavailableLinks.push({ path, reason: "outside" });
           continue;
         }
+        ({ mode } = await fs.stat(abs));
       }
       if (isDir(mode) && depth < MAX_DEPTH) {
         if (listing && name === ASSET_DIR) continue;
@@ -165,10 +163,9 @@ async function walk(fs: Fs, root: string, rel: string, depth: number, out: strin
     } catch (e) {
       if (linked) {
         const missing = codeOf(e) === "ENOENT" || (e instanceof Error && e.message.startsWith("ENOENT:"));
-        const reason = missing ? "missing" : outside ? "outside" : "unavailable";
-        listing?.unavailableLinks.push({ path, reason });
+        listing?.unavailableLinks.push({ path, reason: missing ? "missing" : "unavailable" });
       }
-      log.warn("未能读取文库条目", path, e);
+      log.warn("library entry skipped", path, e);
     }
   }
 }

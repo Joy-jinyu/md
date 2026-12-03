@@ -314,6 +314,23 @@ test("a document inside a symbolically linked folder is not moved through the li
   expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Source/Shared.md": BETA });
 });
 
+test("documents reached through links that already point outside the library are not listed, so they cannot be moved", async () => {
+  const file = `${HOME}/Elsewhere/Linked.md`;
+  const folderFile = `${HOME}/Dropbox/notes/Shared.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, [file]: BETA, [folderFile]: BETA });
+  disk.link("Linked.md", file);
+  disk.link("Ext", `${HOME}/Dropbox/notes`);
+  disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
+  const app = await openMac(disk);
+  await showDocuments(app);
+  await app.waitFor("id:doc-Alpha.md");
+  expect(app.shows("id:doc-Linked.md")).toBe(false);
+  expect(app.shows("id:doc-Ext/Shared.md")).toBe(false);
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
+  expect(disk.files.get(file)).toBe(BETA);
+  expect(disk.files.get(folderFile)).toBe(BETA);
+});
+
 test("moving a document retargeted outside the library through a symbolic link is refused", async () => {
   const outside = `${HOME}/Elsewhere/Linked.md`;
   const disk = memoryFs({ "Alpha.md": ALPHA, "Original.md": BETA, [outside]: BETA });
@@ -350,7 +367,7 @@ test("moving a document in a linked folder retargeted outside the library is ref
   expect(disk.files.get(outside)).toBe(BETA);
 });
 
-test("the file tree reveals the exact outside link in Finder and explains missing targets without an action", async () => {
+test("the file tree reveals the exact outside link in Finder and explains missing in-library targets without an action", async () => {
   const outside = `${HOME}/Elsewhere/Shared.md`;
   const disk = memoryFs({ "Alpha.md": ALPHA, "Notes/Inside.md": ALPHA, [outside]: BETA });
   disk.link("claude", `${HOME}/Elsewhere`);
@@ -377,10 +394,10 @@ test("the file tree reveals the exact outside link in Finder and explains missin
   await app.chooseMenuItem("文件树（树状视图）");
   await app.waitFor("id:unavailable-link-claude >> text:文库外");
   await app.waitFor("id:unavailable-link-Missing >> text:链接目标不存在");
-  await app.waitFor("id:unavailable-link-Missing outside.md >> text:链接目标不存在");
+  await app.waitFor("id:unavailable-link-Missing outside.md >> text:文库外");
+  expect(app.shows("id:reveal-link-Missing outside.md")).toBe(true);
   await app.waitFor("id:unavailable-link-Blocked >> text:链接不可用");
   expect(app.shows("id:reveal-link-Missing")).toBe(false);
-  expect(app.shows("id:reveal-link-Missing outside.md")).toBe(false);
   expect(app.shows("id:reveal-link-Blocked")).toBe(false);
   expect(app.shows("id:folder-claude")).toBe(false);
   expect(app.shows("id:folder-Blocked")).toBe(false);
