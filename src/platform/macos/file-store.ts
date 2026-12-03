@@ -63,6 +63,11 @@ export async function macLibraryPath(id: string, folder = false): Promise<string
   return id ? `${root}/${id}` : root;
 }
 
+export async function macLibraryLinkPath(path: string): Promise<string> {
+  if (!validLibraryPath(path)) throw new Error(t("链接路径无效", "Invalid library link path"));
+  return `${await libraryRoot()}/${path}`;
+}
+
 export async function macTrashFolderPath(folder: string): Promise<string> {
   if (!folder) throw new Error(t("不能删除文库根目录", "Cannot delete the library root"));
   return existingLibraryFolderPath(await fsModule(), await libraryRoot(), folder);
@@ -110,7 +115,7 @@ const isDir = (mode: number) => (mode & S_IFMT) === 0o040000;
 const isFile = (mode: number) => (mode & S_IFMT) === 0o100000;
 const isLink = (mode: number) => (mode & S_IFMT) === 0o120000;
 
-type UnavailableLink = { path: string; outside: boolean };
+type UnavailableLink = { path: string; reason: "outside" | "missing" | "unavailable" };
 type FolderListing = { paths: string[]; unavailableLinks: UnavailableLink[] };
 
 /** 不跟着链接出文库；仍由 nsh 检查链接链条及磁盘上的实际权限。 */
@@ -138,15 +143,18 @@ async function walk(fs: Fs, root: string, rel: string, depth: number, out: strin
     if (sweep && TEMP_FILE.test(name)) await fs.unlink(abs).catch((e: unknown) => log.warn("old temp file not removed", path, e));
     if (name.startsWith(".")) continue;
     let linked = false;
+    let outside = false;
     try {
       let { mode } = await fs.lstat(abs);
       linked = isLink(mode);
       if (linked) {
-        if (pointsOutside(root, path, await fs.readlink(abs))) {
-          listing?.unavailableLinks.push({ path, outside: true });
+        outside = pointsOutside(root, path, await fs.readlink(abs));
+        if (outside && !listing) continue;
+        ({ mode } = await fs.stat(abs));
+        if (outside) {
+          listing?.unavailableLinks.push({ path, reason: "outside" });
           continue;
         }
-        ({ mode } = await fs.stat(abs));
       }
       if (isDir(mode) && depth < MAX_DEPTH) {
         if (listing && name === ASSET_DIR) continue;
@@ -155,7 +163,11 @@ async function walk(fs: Fs, root: string, rel: string, depth: number, out: strin
       }
       else if (isFile(mode) && DOC_EXT.test(name)) out.push(path);
     } catch (e) {
-      if (linked) listing?.unavailableLinks.push({ path, outside: false });
+      if (linked) {
+        const missing = codeOf(e) === "ENOENT" || (e instanceof Error && e.message.startsWith("ENOENT:"));
+        const reason = missing ? "missing" : outside ? "outside" : "unavailable";
+        listing?.unavailableLinks.push({ path, reason });
+      }
       log.warn("未能读取文库条目", path, e);
     }
   }

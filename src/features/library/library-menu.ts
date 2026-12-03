@@ -2,7 +2,7 @@ import { log } from "../../log";
 import { Clipboard, computed, signal, Storage, type Point } from "nsh";
 import { messageOf } from "../../doc/message";
 import { t } from "../../i18n";
-import { IS_MACOS, createMacLibraryFolder, macLibraryFolders, macLibraryInfo, macLibraryPath, revealInFinder, showDocumentMenu, trashMacLibraryFolder } from "../../platform";
+import { IS_MACOS, createMacLibraryFolder, macLibraryFolders, macLibraryInfo, macLibraryPath, revealInFinder, revealLibraryLink, showDocumentMenu, trashMacLibraryFolder } from "../../platform";
 import { cleanFileStem, dirOf } from "../../doc/file-name";
 import { storageKind } from "../../store/backend";
 import { allDocs } from "../../store/library";
@@ -124,6 +124,10 @@ export async function trashLibraryFolder(folder: string) {
 
 function report(operation: () => Promise<void>) {
   void operation().catch((error: unknown) => say(() => messageOf(error), "warn"));
+}
+
+export function showLibraryLink(path: string) {
+  report(() => revealLibraryLink(path));
 }
 
 export type LibraryMenuTarget = { folder: string; doc?: DocMeta; open?: () => void; focusSearch: () => void };
