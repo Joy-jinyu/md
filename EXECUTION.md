@@ -21,7 +21,7 @@ The following project rules take precedence over the global rules where they dif
 - **Obtain separate authorization for commits and pushes.** The global guidance calls for pushing immediately after a commit and also requires authorization for each external action. Follow the authorization rule in this project. An instruction to commit and push authorizes both actions in sequence.
 - **Check commit scopes manually.** This project has no root `package.json` or commitlint configuration. Use `.claude/rules/git-workflow.md` to check the scope.
 - **Run the Make targets directly.** `make check`, `make test`, and `make build-*` are scoped commands for this small project and require neither `ALLOW_HEAVY` nor RTK.
-- **Use this project's theme and icon conventions.** The global requirements for `@pkgs/theme`, `@pkgs/us-icons`, and prism-ui apply to company repositories. Use `theme.json` for colors and follow section 2.2 of `CONTRIBUTING.md` for icons.
+- **Use this project's theme and icon conventions.** Use `theme.json` for colors and follow section 2.2 of `CONTRIBUTING.md` for icons.
 
 ## 1. Test Cadence
 
