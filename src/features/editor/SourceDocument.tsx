@@ -34,7 +34,7 @@ export function SourceDocument(props: { markdown: string; notice: () => string; 
   const ui = createUi();
   const find = createSourceFind();
   const findState = createFindState();
-  const ctx: CommandContext = { ui, session: null, askLink: nothing, askAtom: nothing, toggleSource: null, find: () => find.engine };
+  const ctx: CommandContext = { ui, session: null, askLink: nothing, askAtom: nothing, readOnly: openReadOnly, toggleSource: null, find: () => find.engine };
   const run = once((c) => runCommand(c, ctx));
   bindViewKeys(run, ctx);
   followPendingFind(ui, findState, () => find.engine);

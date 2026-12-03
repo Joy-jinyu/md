@@ -23,7 +23,7 @@ import {
 } from "../../gateway/src/protocol";
 import { headOf } from "../doc/excerpt";
 import { cleanFileStem, dirOf, stemOf as stemWith } from "../doc/file-name";
-import { type DocMeta, type DocumentStore, type ImageHostApi, ImageHostUnsupported, NameTaken, type StoreChange, type WriteResult } from "./document-store";
+import { type DocMeta, type DocumentStore, type ImageHostApi, ImageHostUnsupported, NameTaken, ReadOnlyFile, type StoreChange, type WriteResult } from "./document-store";
 import { assetPathFromSrc, base64ToBytes, bytesToBase64, checkImage } from "./image-file";
 
 export const GATEWAY_URL = `ws://127.0.0.1:${DEFAULT_PORT}`;
@@ -633,6 +633,7 @@ async function writeDoc(call: Call, known: Known, id: string, text: string, base
     const f = failure(e);
     if (f?.code === "conflict") return { ok: false, version: f.version ?? "" };
     if (f?.code === "not-found") return { ok: false, version: "" };
+    if (f?.code === "no-access") throw new ReadOnlyFile(explain(f, id, "write").message);
     throw rethrow(e, id, "write");
   }
 }

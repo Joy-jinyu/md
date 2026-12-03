@@ -57,6 +57,9 @@ export class NameTaken extends Error {
   }
 }
 
+/** 写的时候才发现这篇没有写权限（打开以后才变成只读）：message 是给人看的原因。 */
+export class ReadOnlyFile extends Error {}
+
 /** 网关太旧，不认图床的请求：调用方当没有图床，图片照旧存本地。 */
 export class ImageHostUnsupported extends Error {}
 

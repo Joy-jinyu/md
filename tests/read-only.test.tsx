@@ -4,8 +4,8 @@ import { open } from "./fixtures/chinese-open";
 const WEB = { platform: "web" as const, width: 1280, height: 860 };
 
 /** 连着假网关打开一篇（`readOnly` 里的是没有写权限的文件，见 fixtures/gateway-socket.ts），等正文出来。 */
-async function openOnGateway(readOnly: string[]) {
-  const app = await open("./fixtures/gateway-app.tsx", { ...WEB, host: { params: { docs: { "skills/ro.md": "# Locked\n\nbody\n" }, readOnly } } });
+async function openOnGateway(readOnly: string[], lockedLater: string[] = []) {
+  const app = await open("./fixtures/gateway-app.tsx", { ...WEB, host: { params: { docs: { "skills/ro.md": "# Locked\n\nbody\n" }, readOnly, lockedLater } } });
   await app.waitFor("text:body");
   return app;
 }
@@ -35,6 +35,19 @@ test("a read-only file opens with a notice and cannot be edited, in rich text or
   expect(app.shows("id:find-replacement")).toBe(false);
   await app.keyboard.press("mod+f");
   await app.waitFor("id:find-query");
+});
+
+test("a file that turns read-only after opening switches to read-only on save, keeping what was typed", async () => {
+  const app = await openOnGateway([], ["skills/ro.md"]);
+  expect(app.shows("id:read-only-notice")).toBe(false);
+  await app.type("label:正文", "typed");
+  await app.waitFor("id:read-only-notice");
+  await app.waitUntil(() => says(app, "存进了版本历史"));
+  expect(says(app, "typed")).toBe(true);
+  await app.type("label:正文", "more");
+  await app.wait(1200);
+  expect(says(app, "more")).toBe(false);
+  expect(says(app, "typed")).toBe(true);
 });
 
 test("a writable file opens without the read-only notice and saves edits", async () => {
