@@ -23,13 +23,22 @@ export function memoryFs(seed: Record<string, Data> = {}) {
   const files = new Map<string, Data>(Object.entries(seed).map(([k, v]) => [k.startsWith("/") ? k : `${LIBRARY}/${k}`, v]));
   const dirs = new Set<string>();
   /**
-   * 符号链接：链接路径 → 指向的绝对路径，文件和文件夹都行（路径前缀落在链接文件夹里也跟着走）。
+   * 符号链接：链接路径 → 原样记录的目标，文件和文件夹都行（路径前缀落在链接文件夹里也跟着走）。
    * stat、readFile、readdir、exists 跟着链接走，lstat 只对链接本身不跟；rename、unlink、writeFile 不认链接，按字面路径处理。
    */
   const links = new Map<string, string>();
+  const resolveTarget = (link: string, target: string) => {
+    const raw = target.startsWith("/") ? target : link.slice(0, link.lastIndexOf("/") + 1) + target;
+    const parts: string[] = [];
+    for (const part of raw.split("/")) {
+      if (part === "..") parts.pop();
+      else if (part && part !== ".") parts.push(part);
+    }
+    return `/${parts.join("/")}`;
+  };
   const follow = (path: string) => {
     for (const [link, target] of links) {
-      if (path === link || path.startsWith(`${link}/`)) return target + path.slice(link.length);
+      if (path === link || path.startsWith(`${link}/`)) return resolveTarget(link, target) + path.slice(link.length);
     }
     return path;
   };
@@ -61,6 +70,11 @@ export function memoryFs(seed: Record<string, Data> = {}) {
       throw missing(path);
     },
     lstat: (path: string) => (links.has(path) ? { size: 0, mode: S_IFLNK, mtimeMs: clock } : fs.stat(path)),
+    readlink: (path: string) => {
+      const target = links.get(path);
+      if (target === undefined) throw missing(path);
+      return target;
+    },
     /** 不给编码时给字节：Uint8Array 过桥会变成 `{ "0": … }` 这样的对象（2026-11-25 实测），所以给普通数组。 */
     readFile: (path: string, encoding?: string) => {
       const data = files.get(follow(path));
@@ -88,9 +102,9 @@ export function memoryFs(seed: Record<string, Data> = {}) {
     library: () => Object.fromEntries([...files].filter(([p]) => p.startsWith(`${LIBRARY}/`)).map(([p, t]) => [p.slice(LIBRARY.length + 1), loose(t)])),
     /** 文库里一个文件的原始字节。 */
     bytes: (rel: string) => [...encode(files.get(`${LIBRARY}/${rel}`) ?? "")],
-    /** 在文库里建一个指向 `target`（绝对路径或文库相对路径）的符号链接，指向文件或文件夹都行。 */
+    /** 在文库里建符号链接；相对目标以链接所在目录为准。 */
     link(rel: string, target: string) {
-      links.set(`${LIBRARY}/${rel}`, target.startsWith("/") ? target : `${LIBRARY}/${target}`);
+      links.set(`${LIBRARY}/${rel}`, target);
     },
     /** 外面改了 / 建了一个文件。 */
     put(rel: string, data: Data) {

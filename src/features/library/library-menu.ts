@@ -13,7 +13,7 @@ import { panel } from "./panel-state";
 
 const VIEW_KEY = "md.macosLibraryView";
 const view = signal<"articles" | "tree">("articles");
-const folders = signal<{ gateway: ReturnType<typeof gateway>; paths: string[] }>();
+const folders = signal<Awaited<ReturnType<typeof macLibraryFolders>> & { gateway: ReturnType<typeof gateway> }>();
 const expanded = signal<ReadonlySet<string>>(new Set());
 export const folderToTrash = signal<string | null>(null);
 export const newFolderParent = signal<string | null>(null);
@@ -52,9 +52,11 @@ export async function refreshLibraryFolders() {
   const version = ++scan;
   try {
     const client = gateway();
-    const next = IS_MACOS ? await macLibraryFolders()
-      : client?.libraryActions()?.folders ? await client.listFolders() : documentFolders();
-    if (version === scan && client === gateway()) folders.set({ gateway: client, paths: next });
+    const next = IS_MACOS ? await macLibraryFolders() : {
+      paths: client?.libraryActions()?.folders ? await client.listFolders() : documentFolders(),
+      unavailableLinks: [],
+    };
+    if (version === scan && client === gateway()) folders.set({ gateway: client, ...next });
   } catch (error) {
     if (version === scan) say(() => t(`没能读取文件夹：${messageOf(error)}`, `Could not read folders: ${messageOf(error)}`), "warn");
   }
@@ -76,6 +78,7 @@ export const libraryFolders = () => {
   return (IS_MACOS || client?.libraryActions()?.folders) && listing && listing.gateway === client
     ? listing.paths : documentFolders();
 };
+export const unavailableLibraryLinks = () => IS_MACOS ? folders()?.unavailableLinks ?? [] : [];
 export const folderExpanded = (path: string) => expanded().has(path);
 
 export function toggleFolder(path: string) {
