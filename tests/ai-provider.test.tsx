@@ -139,6 +139,24 @@ test("browser Anthropic requests declare direct access only to the official orig
   }
 });
 
+// nsh nightly 2026-12-02 一度让按钮里的对勾出现后，页面上按钮的字全不见了（src/ui/button.tsx）
+test("switching the provider keeps every option's name and the buttons' words on screen", async () => {
+  const app = await open("../App.tsx", { ...MAC, platform: "web" });
+  try {
+    await app.waitFor("id:pairdown-ready");
+    await app.keyboard.press("mod+,");
+    await app.press("id:settings-tab-ai-provider");
+    await app.waitFor("text:Get Models");
+    for (const option of ["id:ai-provider-openai", "id:ai-provider-anthropic"]) {
+      await app.press(option);
+      await app.wait(100);
+      for (const words of ["Anthropic", "OpenAI-compatible", "Get Models", "Save", "Open Guide"]) expect(app.texts()).toContain(words);
+    }
+  } finally {
+    app.dispose();
+  }
+});
+
 test("the model settings say the key is kept in plain text and that selected text goes straight to the provider", async () => {
   for (const [platform, where] of [["web", "in this browser"], ["macos", "outside Keychain"]] as const) {
     const app = await open("../App.tsx", { ...MAC, platform, modules: memoryFs().modules });
