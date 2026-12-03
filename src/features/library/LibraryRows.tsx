@@ -15,7 +15,7 @@ import { InlineRename, settleRename } from "./InlineRename";
 import { dirOf } from "../../doc/file-name";
 import { DOC_EXT } from "../../doc/doc-ext";
 import { excerptOf } from "../../doc/excerpt";
-import { folderExpanded, libraryFolders, showNativeLibraryMenu, toggleFolder, type LibraryMenuTarget } from "./library-menu";
+import { folderExpanded, libraryFolders, showLibraryLink, showNativeLibraryMenu, toggleFolder, unavailableLibraryLinks, type LibraryMenuTarget } from "./library-menu";
 import { LibraryMenu } from "./LibraryMenu";
 import { problemText } from "./external";
 import { panel, sorted, timeLabel } from "./panel-state";
@@ -219,12 +219,43 @@ function FolderRow(props: ListActions & { folder: string; depth: number }) {
   );
 }
 
+function UnavailableLinkRow(props: { link: ReturnType<typeof unavailableLibraryLinks>[number]; depth: number }) {
+  const name = () => baseName(props.link.path);
+  const status = () => {
+    switch (props.link.reason) {
+      case "outside": return t("文库外", "Outside library");
+      case "missing": return t("链接目标不存在", "Link target is missing");
+      case "unavailable": return t("链接不可用", "Link unavailable");
+    }
+  };
+  return (
+    <View testID={`unavailable-link-${props.link.path}`} class={TREE_ROW} style={indent(props.depth)}>
+      <Text style={{ numberOfLines: 1 }} class="min-w-0 flex-1 text-[13px] text-muted-foreground">{name()}</Text>
+      <Text class="shrink-0 text-xs text-warn-text">{status()}</Text>
+      <If when={props.link.reason === "outside"}>
+        <IconButton
+          testID={`reveal-link-${props.link.path}`}
+          icon="folderOpen"
+          compact
+          label={t(`在访达中显示链接「${name()}」`, `Reveal the link “${name()}” in Finder`)}
+          onPress={() => showLibraryLink(props.link.path)}
+        />
+      </If>
+    </View>
+  );
+}
+
 function TreeBranch(props: ListActions & { folder: string; depth: number }) {
-  const folders = () => libraryFolders().filter((folder) => dirOf(folder) === (props.folder ? `${props.folder}/` : "")).sort((a, b) => a.localeCompare(b));
+  const inFolder = (path: string) => dirOf(path) === (props.folder ? `${props.folder}/` : "");
+  const folders = () => libraryFolders().filter(inFolder).sort((a, b) => a.localeCompare(b));
+  const links = () => unavailableLibraryLinks().filter((link) => inFolder(link.path)).sort((a, b) => a.path.localeCompare(b.path));
   return (
     <>
       <Each of={folders()} key={(path) => path}>
         {(folder) => <FolderRow folder={folder()} depth={props.depth} onPicked={props.onPicked} focusSearch={props.focusSearch} />}
+      </Each>
+      <Each of={links()} key={(link) => link.path}>
+        {(link) => <UnavailableLinkRow link={link()} depth={props.depth} />}
       </Each>
       <Each of={docsIn(props.folder)} key={(doc) => doc.id}>
         {(doc) => <TreeDocRow doc={doc()} depth={props.depth} onPicked={props.onPicked} focusSearch={props.focusSearch} />}
