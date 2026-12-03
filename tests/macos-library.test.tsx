@@ -285,9 +285,8 @@ test("moving into a folder with a document of the same name leaves both files in
 });
 
 test("a document that is a symbolic link is not moved, and the receipt says why", async () => {
-  const outside = `${HOME}/Elsewhere/Linked.md`;
-  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: BETA });
-  disk.link("Linked.md", outside);
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Original.md": BETA });
+  disk.link("Linked.md", "Original.md");
   disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
   const app = await openMac(disk);
   await showDocuments(app);
@@ -296,26 +295,71 @@ test("a document that is a symbolic link is not moved, and the receipt says why"
   await app.press("id:move-folder-path-Notes");
   await app.press("id:confirm-move-document");
   await app.waitFor("text:没能移动「Linked」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
-  expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
-  expect(disk.files.get(outside)).toBe(BETA);
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Original.md": BETA });
   expect(app.shows("id:doc-Linked.md")).toBe(true);
 });
 
-test("a document inside a symbolically linked folder is not moved into the library", async () => {
-  const outside = `${HOME}/Dropbox/notes/Shared.md`;
-  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: BETA });
-  disk.link("Ext", `${HOME}/Dropbox/notes`);
+test("a document inside a symbolically linked folder is not moved through the link", async () => {
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Source/Shared.md": BETA });
+  disk.link("Alias", `${LIBRARY}/Source`);
   disk.modules["fs/promises"].mkdir(`${LIBRARY}/Notes`);
   const app = await openMac(disk);
   await showDocuments(app);
-  await app.waitFor("id:doc-Ext/Shared.md");
-  await app.rightClick("id:doc-Ext/Shared.md");
+  await app.waitFor("id:doc-Alias/Shared.md");
+  await app.rightClick("id:doc-Alias/Shared.md");
   await app.chooseMenuItem("移动到文件夹…");
   await app.press("id:move-folder-path-Notes");
   await app.press("id:confirm-move-document");
   await app.waitFor("text:没能移动「Shared」：这篇是符号链接或特殊文件，或者放在链接文件夹里，不能移动。请在访达里移动它指向的文件。");
-  expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
+  expect(disk.library()).toEqual({ "Alpha.md": ALPHA, "Source/Shared.md": BETA });
+});
+
+test("the file tree marks links outside the library before opening anything and offers to import a copy", async () => {
+  const outside = `${HOME}/Elsewhere/Shared.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, "Notes/Inside.md": ALPHA, [outside]: BETA });
+  disk.link("claude", `${HOME}/Elsewhere`);
+  disk.link("Notes/Shared.md", "../../../Elsewhere/Shared.md");
+  disk.link("Missing", "Notes/Missing");
+  disk.link("Blocked", "Notes");
+  const fs = disk.modules["fs/promises"];
+  const readdir = fs.readdir;
+  fs.readdir = (path) => {
+    if (path === `${LIBRARY}/Blocked`) throw new Error("EACCES");
+    return readdir(path);
+  };
+  const app = await openMac(disk, { [LAST_OPENED_KEY]: "Alpha.md" });
+  await showDocuments(app);
+  await app.rightClick("id:doc-Alpha.md");
+  await app.chooseMenuItem("文件树（树状视图）");
+  await app.waitFor("id:unavailable-link-claude >> text:文库外");
+  await app.waitFor("id:unavailable-link-Missing >> text:链接不可用");
+  await app.waitFor("id:unavailable-link-Blocked >> text:链接不可用");
+  expect(app.shows("id:folder-claude")).toBe(false);
+  expect(app.shows("id:folder-Blocked")).toBe(false);
+  await app.press("id:folder-Notes");
+  await app.waitFor("id:doc-Notes/Inside.md");
+  await app.waitFor("id:unavailable-link-Notes/Shared.md >> text:文库外");
+  expect(app.shows("id:doc-Notes/Shared.md")).toBe(false);
+  expect(app.shows("id:receipt")).toBe(false);
+  app.onPick(() => [{ name: "Imported.md", data: new TextEncoder().encode(BETA) }]);
+  await app.press("id:import-link-claude");
+  await app.waitFor("text:second doc");
+  expect(disk.library()["Imported.md"]).toBe(BETA);
   expect(disk.files.get(outside)).toBe(BETA);
+});
+
+test("a multi-line system-open warning stays above the macOS bottom overlay area", async () => {
+  const app = await openMac(memoryFs({ "Alpha.md": ALPHA }));
+  await app.waitFor("text:first doc");
+  const docTop = app.layout("text:first doc")?.y;
+  await app.dropFiles("label:正文", ["file:///Volumes/Stick/A%20Markdown%20file%20that%20the%20app%20cannot%20read.md"]);
+  await app.waitFor("id:receipt-card");
+  const card = app.layout("id:receipt-card")!;
+  expect(card.y + card.height).toBeLessThan(MAC.height - 120);
+  expect(card.clipped).toBe(false);
+  expect(app.layout("text:first doc")?.y).toBe(docTop);
+  await app.press("label:关掉这条提示");
+  await app.waitUntil(() => !app.shows("id:receipt"));
 });
 
 test("when the version history cannot follow a moved document, the receipt says it stayed behind", async () => {

@@ -108,24 +108,55 @@ function metaOf(id: string, size: number, updatedAt: number, version: string, pr
 const S_IFMT = 0o170000;
 const isDir = (mode: number) => (mode & S_IFMT) === 0o040000;
 const isFile = (mode: number) => (mode & S_IFMT) === 0o100000;
+const isLink = (mode: number) => (mode & S_IFMT) === 0o120000;
+
+type UnavailableLink = { path: string; outside: boolean };
+type FolderListing = { paths: string[]; unavailableLinks: UnavailableLink[] };
+
+/** 不跟着链接出文库；仍由 nsh 检查链接链条及磁盘上的实际权限。 */
+function pointsOutside(root: string, path: string, target: string): boolean {
+  let depth = path.split("/").length - 1;
+  if (target.startsWith("/")) {
+    if (target === root) return false;
+    if (!target.startsWith(`${root}/`)) return true;
+    target = target.slice(root.length + 1);
+    depth = 0;
+  }
+  for (const part of target.split("/")) {
+    if (part === "..") depth -= 1;
+    else if (part && part !== ".") depth += 1;
+    if (depth < 0) return true;
+  }
+  return false;
+}
 
 /** `sweep`：顺手删掉上次写到一半留下的临时文件（应用启动后第一次列表时）。 */
-async function walk(fs: Fs, root: string, rel: string, depth: number, out: string[], sweep: boolean, folders?: string[]) {
+async function walk(fs: Fs, root: string, rel: string, depth: number, out: string[], sweep: boolean, listing?: FolderListing) {
   for (const name of await fs.readdir(rel ? `${root}/${rel}` : root)) {
     const path = rel ? `${rel}/${name}` : name;
-    if (sweep && TEMP_FILE.test(name)) await fs.unlink(`${root}/${path}`).catch((e: unknown) => log.warn("old temp file not removed", path, e));
+    const abs = `${root}/${path}`;
+    if (sweep && TEMP_FILE.test(name)) await fs.unlink(abs).catch((e: unknown) => log.warn("old temp file not removed", path, e));
     if (name.startsWith(".")) continue;
+    let linked = false;
     try {
-      const { mode } = await fs.stat(`${root}/${path}`);
+      let { mode } = await fs.lstat(abs);
+      linked = isLink(mode);
+      if (linked) {
+        if (pointsOutside(root, path, await fs.readlink(abs))) {
+          listing?.unavailableLinks.push({ path, outside: true });
+          continue;
+        }
+        ({ mode } = await fs.stat(abs));
+      }
       if (isDir(mode) && depth < MAX_DEPTH) {
-        if (folders && name === ASSET_DIR) continue;
-        folders?.push(path);
-        await walk(fs, root, path, depth + 1, out, sweep, folders);
+        if (listing && name === ASSET_DIR) continue;
+        await walk(fs, root, path, depth + 1, out, sweep, listing);
+        listing?.paths.push(path);
       }
       else if (isFile(mode) && DOC_EXT.test(name)) out.push(path);
     } catch (e) {
-      // 链接指到文库外、读不了的子文件夹：跳过它，不挡住整个列表
-      log.warn("library entry skipped", path, e);
+      if (linked) listing?.unavailableLinks.push({ path, outside: false });
+      log.warn("未能读取文库条目", path, e);
     }
   }
 }
@@ -226,11 +257,11 @@ async function ready() {
 
 const fileName = (dir: string, name: string, ext = ".md") => `${dir}${cleanFileStem(name) || "未命名"}${ext}`;
 
-export async function macLibraryFolders(): Promise<string[]> {
+export async function macLibraryFolders(): Promise<FolderListing> {
   const { fs, root } = await ready();
-  const folders: string[] = [];
-  await walk(fs, root, "", 0, [], false, folders);
-  return folders;
+  const listing: FolderListing = { paths: [], unavailableLinks: [] };
+  await walk(fs, root, "", 0, [], false, listing);
+  return listing;
 }
 
 export async function createMacLibraryFolder(parent: string, name: string): Promise<string> {

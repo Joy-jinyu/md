@@ -249,7 +249,8 @@ function Receipts(props: { settingsProblem: Signal<Phrase> }) {
   // 提示条的 secondary / warn-tint 底是半透明的：先垫一层不透明的 popover 底，下面的表格、正文不透上来
   const card = "w-full max-w-[480px] overflow-hidden rounded-(--radius) border border-border bg-popover shadow-md";
   return (
-    <View style={{ pointerEvents: "box-none" }} class="absolute inset-x-4 bottom-6 items-center gap-2">
+    // macOS 的窗口底部可能还有应用外的浮层，给它们留出空间。
+    <View style={{ pointerEvents: "box-none" }} class={`absolute inset-x-4 items-center gap-2 ${IS_MACOS ? "bottom-32" : "bottom-6"}`}>
       <If when={props.settingsProblem()}>
         {(message) => (
           <View class={card}>
