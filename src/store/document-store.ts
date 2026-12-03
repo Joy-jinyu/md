@@ -33,6 +33,8 @@ export interface DocMeta {
 export interface ReadResult {
   text: string;
   version: Version;
+  /** 文件没有写权限（只读文件或只读文件夹）：编辑器只给看，不写。只有文件类后端会给。 */
+  readOnly?: boolean;
 }
 
 /** 写的结果：版本对不上时不覆盖，带回存储里现在的版本（这篇不在了是空串），交给界面让用户选。 */

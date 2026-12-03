@@ -46,6 +46,8 @@ const historyFull = (what: string): SaveResult => ({
 });
 
 const state = signal<SaveState>({ kind: "idle" });
+/** 开着的这篇没有写权限：编辑器只给看，改动不收、不写。 */
+const readOnly = signal(false);
 let openId: string | null = null;
 /** 读出（或上次写成）时存储里的版本。 */
 let base: Version = 0;
@@ -65,6 +67,7 @@ let queue: Promise<unknown> = Promise.resolve();
 let fromWindow = false;
 
 export const saveState = () => state();
+export const openReadOnly = () => readOnly();
 
 /** 冲突条、回执里说「别处改过」的那半句：分清是本应用的另一个窗口还是别的程序。 */
 export const changedElsewhere = () => elsewhereWords(fromWindow).changed;
@@ -99,6 +102,7 @@ export async function openDocument(id: string): Promise<string | null> {
   closed = false;
   held = false;
   attempted = null;
+  readOnly.set(read.readOnly === true);
   state.set({ kind: "idle" });
   await documentStore.sweepAssets?.(id, read.text).catch((e: unknown) => log.warn("unused images not swept", id, e));
   return read.text;
@@ -109,7 +113,7 @@ export async function openDocument(id: string): Promise<string | null> {
  * 取 Markdown 可能较重，所以传函数，等写的时候才调。冲突没解决时只记下，不去写。
  */
 export function markChanged(next: () => string) {
-  if (closed) return;
+  if (closed || readOnly()) return;
   produce = next;
   if (state().kind === "conflict" || held) return;
   state.set({ kind: "pending" });

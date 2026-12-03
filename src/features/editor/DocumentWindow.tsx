@@ -15,7 +15,7 @@ import { noteSaved } from "../../store/history";
 import { scopedKey, STASH_PREFIX } from "../../store/kv";
 import { currentDocId, noteMeta, noteTitle } from "../../store/library";
 import { Button } from "../../ui/button";
-import { Notice } from "../../ui/notice";
+import { Notice, ReadOnlyNotice } from "../../ui/notice";
 import { type CommandContext, runCommand } from "./commands";
 import { createFindState, FindBar } from "./FindBar";
 import { once } from "./key-once";
@@ -270,12 +270,16 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
   return (
     <View class="flex-1 bg-background">
       <FindBar ui={ui} state={findState} engine={() => find.engine} onClose={refocus} />
+      <If when={props.original.readOnly}>
+        <ReadOnlyNotice />
+      </If>
       <Each of={[shown()]}>
         {(item) => (
           <SourcePane
             text={item().text}
             find={find}
             onChange={changed}
+            readOnly={props.original.readOnly}
             autoFocus={item().focus}
             onReady={(ref) => item().selections.length > 0 && ref.setSelections(item().selections)}
           />
