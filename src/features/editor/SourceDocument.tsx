@@ -1,7 +1,7 @@
 /** 源码方式编辑（超大文档、读不进富文本编辑器时）：整篇 Markdown 放进等宽编辑器，改动按原来的 BOM 和换行风格存回。 */
 import { type JSX, signal, View } from "nsh";
 import { joinEndings, splitEndings } from "../../doc/line-endings";
-import { markChanged } from "../../store/document";
+import { markChanged, openReadOnly } from "../../store/document";
 import { Notice } from "../../ui/notice";
 import { CommandPalette } from "./CommandPalette";
 import { formatCounts } from "./counts";
@@ -47,7 +47,7 @@ export function SourceDocument(props: { markdown: string; notice: () => string; 
       <FindBar ui={ui} state={findState} engine={() => find.engine} onClose={refocus} />
       <Notice testID="source-notice" message={props.notice()} />
       <WithSidebar outline={() => <NoOutline />}>
-        <SourcePane text={endings.text} find={find} onChange={changed} />
+        <SourcePane text={endings.text} find={find} onChange={changed} readOnly={openReadOnly()} />
       </WithSidebar>
       <CommandPalette ctx={ctx} headings={() => []} run={run} onJump={nothing} onClose={refocus} />
     </View>

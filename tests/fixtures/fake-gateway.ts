@@ -41,6 +41,8 @@ export function fakeGateway(seed: Record<string, string>) {
     uploadDelay: 0,
     /** 传上去的张数：图床地址按它编号。 */
     uploads: 0,
+    /** 只读的文档（文件或所在文件夹没有写权限）：read 带 readOnly，write 回 no-access。 */
+    readOnly: [] as string[],
   };
   /** 图片：文库内路径 → base64。名字按内容编号，同一张图只存一份。 */
   const assets = new Map<string, string>();
@@ -62,9 +64,11 @@ export function fakeGateway(seed: Record<string, string>) {
         // 和新网关一样带开头一段；「bad」开头的是坏文件，「old」开头的装作旧网关（不带 head）
         return { ok: true, result: { docs: [...docs].map(([p, t]) => ({ path: p, size: t.length, mtimeMs: 1, ...(p.startsWith("bad") ? { problem: "not-utf8" } : p.startsWith("old") ? {} : { head: t.slice(0, 512) }) })) } };
       case "read":
-        return docs.has(path) ? { ok: true, result: { text: docs.get(path), version: versions.get(path) } } : fail("not-found", "找不到");
+        if (!docs.has(path)) return fail("not-found", "找不到");
+        return { ok: true, result: { text: docs.get(path), version: versions.get(path), ...(state.readOnly.includes(path) ? { readOnly: true } : {}) } };
       case "write":
         if (!docs.has(path)) return fail("not-found", "找不到");
+        if (state.readOnly.includes(path)) return fail("no-access", "没有权限");
         if (versions.get(path) !== m.baseVersion) return fail("conflict", "文件在别处改过了", versions.get(path));
         docs.set(path, m.text);
         bump(path);

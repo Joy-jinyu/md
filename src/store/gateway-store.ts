@@ -132,7 +132,7 @@ const RESULT_SHAPE: Partial<Record<Op, (r: Obj) => boolean>> = {
   list: (r) => Array.isArray(r.docs) && r.docs.every((d) => isObj(d) && typeof d.path === "string" && typeof d.size === "number" && typeof d.mtimeMs === "number" && (d.head === undefined || typeof d.head === "string")),
   listFolders: (r) => isStrings(r.folders),
   filePath: (r) => typeof r.path === "string" && r.path !== "",
-  read: (r) => typeof r.text === "string" && isVersion(r),
+  read: (r) => typeof r.text === "string" && isVersion(r) && (r.readOnly === undefined || typeof r.readOnly === "boolean"),
   write: isVersion,
   create: isVersion,
   putAsset: (r) => typeof r.src === "string",
@@ -355,6 +355,9 @@ function explain(e: GatewayFailure, path: string, action: Action): Error {
     case "too-large":
       if (action === "write") return new Error(t("这篇超过 5 MB，网关存不下。拆成几篇再存", "This document exceeds the gateway’s 5 MB limit. Split it into smaller documents to save it."));
       return new Error(action === "read" ? t(`「${path}」超过 5 MB，打不开`, `“${path}” cannot be opened because it exceeds 5 MB`) : t("超过网关能收的大小（文档 5 MB、图片 10 MB）", "The file exceeds the gateway’s size limit (5 MB for documents, 10 MB for images)"));
+    case "no-access":
+      if (action === "read") return new Error(t(`没有权限读「${path}」`, `You do not have permission to read “${path}”`));
+      return new Error(action === "write" ? t(`「${path}」是只读文件（或在只读文件夹里），改动存不进去`, `“${path}” is read-only (or in a read-only folder), so changes cannot be saved`) : t(`没有权限改「${path}」（文件或文件夹只读）`, `You do not have permission to change “${path}” (the file or folder is read-only)`));
     case "bad-path":
       return new Error(t(`「${path}」这个文件名或路径网关不收（含 ..、隐藏文件、扩展名不对等）`, `The gateway does not accept the file name or path “${path}”`));
     case "restarting":

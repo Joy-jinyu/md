@@ -18,6 +18,7 @@ import { messageOf } from "../../doc/message";
 import { t } from "../../i18n";
 import type { IconName } from "../../ui/icon";
 import { APPLE_KEYS, IN_BROWSER, IS_MACOS, PLAIN_PASTE_KEY, revealInFinder, SIGN_IN_FLOW, STRIKE_KEY } from "../../platform";
+import { openReadOnly } from "../../store/document";
 import { currentDocId } from "../../store/library";
 import { syncConfigured } from "../../sync/config";
 import { requestFile } from "../files/requests";
@@ -404,7 +405,11 @@ const NEEDS_RESIZABLE_IMAGE = new Set(IMAGE_SIZE.map((c) => c.id));
 const NEEDS_IMAGE = new Set(IMAGE_EDITS.map((c) => c.id));
 
 /** 这条命令现在能不能用。 */
+/** 只读文档里还能用的编辑类命令：只动选区、复制、跳转，不改正文。视图类里的「查找并替换」反过来不给用。 */
+const WORKS_READ_ONLY = new Set(["edit.selectWord", "edit.selectLine", "edit.selectFormat", "edit.copyMarkdown", "edit.jumpTop", "edit.jumpBottom"]);
+
 export function available(c: AppCommand, ctx: CommandContext): boolean {
+  if (openReadOnly() && (c.id === "view.replace" || !isViewCommand(c)) && !WORKS_READ_ONLY.has(c.id)) return false;
   if (c.id === "view.source") return ctx.toggleSource !== null;
   // 没配置同步（没有 client id）时不给入口；设置页的「同步」页签留着，那里说明怎么配
   if (c.id === "file.sync") return syncConfigured(SIGN_IN_FLOW === "web");

@@ -83,6 +83,10 @@ async function mergeBack({ id, base, text }: Stash): Promise<Recovered | null> {
     const meta = await createDocument(text);
     return { text: () => t(`上次关闭前有一段修改没存上，它所在的那篇已经删除了，这段内容存成了新文档「${displayName(meta)}」。`, `Pairdown recovered edits to a deleted document and saved them as “${displayName(meta)}”.`), tone: "warn" };
   }
+  if (now.readOnly) {
+    if (!(await addSnapshot(id, text))) throw new Error(t("本机存储已满，存不进版本历史", "Storage is full, so the edits could not be saved to version history"));
+    return { text: () => t("上次关闭前有一段修改没存上，而这篇是只读文件：那段修改存进了这篇的版本历史（「⋯」→「版本历史」），文件没有改。", "This document is a read-only file, so edits from the previous session were saved to Version History in the document’s More actions menu. The file was not changed."), tone: "warn" };
+  }
   if (now.version === base) {
     const result = await documentStore.write(id, text, base);
     if (result.ok) {

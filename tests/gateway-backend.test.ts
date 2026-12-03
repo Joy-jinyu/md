@@ -1,6 +1,6 @@
 import { Storage } from "nsh";
 import { expect, test } from "nsh/test";
-import { changeLocale } from "../src/i18n";
+import { changeLocale, phrase } from "../src/i18n";
 import { followStoreChanges } from "../src/features/library/external";
 import { beginSwitch, chooseBackend, documentStore, gatewayRefusal, missedGatewayLibrary, pinBackend, storageKind, useGateway } from "../src/store/backend";
 import { flush, markChanged, openDocument, saveState } from "../src/store/document";
@@ -149,6 +149,23 @@ test("unsaved text for the same path in two gateway libraries is kept apart, and
   await recoverUnsaved();
   expect(gwA.docs.get("n.md")).toBe("a1\n");
   expect(stashesElsewhere()).toEqual([]);
+});
+
+test("unsaved text left on a read-only file goes into its version history once, without a failed-recovery warning", async () => {
+  await Storage.clear();
+  const gw = fakeGateway({ "ro.md": "keep\n" });
+  gw.state.readOnly = ["ro.md"];
+  await useGateway(await connectTo(gw));
+  writeStash({ id: "ro.md", base: (await documentStore.read("ro.md"))?.version ?? "", text: "typed\n" });
+  await sleep(20);
+  const note = await recoverUnsaved();
+  const said = note ? phrase(note.text) : "";
+  expect(said).toContain("read-only");
+  expect(said).not.toContain("Could not recover");
+  expect(gw.docs.get("ro.md")).toBe("keep\n");
+  expect(await stashKeys()).toEqual([]);
+  expect((await snapshotsOf("ro.md")).map((s) => s.text)).toContain("typed\n");
+  expect(await recoverUnsaved()).toBe(null);
 });
 
 test("each storage remembers its own last opened document", async () => {

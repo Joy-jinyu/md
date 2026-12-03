@@ -72,6 +72,7 @@ export type ErrorCode =
   | "conflict" // write / remove 的 baseVersion 和磁盘上不一致；error.version 是磁盘上的当前版本
   | "too-large" // 图片超过 MAX_ASSET_BYTES，文档超过 MAX_DOC_BYTES
   | "not-utf8" // read / write：磁盘上的文档不是合法 UTF-8（如 GBK），不读也不写，免得写回时弄坏
+  | "no-access" // 没有文件权限（EACCES / EPERM / EROFS）：write / create 时是文件或所在文件夹只读，read 时是读不了
   | "busy" // transfer：同时进行的下载到上限了，稍后再试
   | "restarting" // 本次请求尚未执行，网关切换新版后可重发
   | "bad-type" // 不是认得的图片
@@ -135,7 +136,8 @@ export type RequestMap = {
   /** folder 为 true 时，空路径表示文库根目录。 */
   filePath: { params: { path: string; folder: boolean }; result: { path: string } };
   reveal: { params: { path: string; folder: boolean }; result: {} };
-  read: { params: { path: string }; result: { text: string; version: string } };
+  /** readOnly：文件或所在文件夹没有写权限，写会回 no-access。旧网关不带，页面当能写。 */
+  read: { params: { path: string }; result: { text: string; version: string; readOnly?: boolean } };
   /** baseVersion 和磁盘上不一致时不写，回 conflict（带当前 version）。 */
   write: { params: { path: string; text: string; baseVersion: string }; result: { version: string } };
   /** 新建文档，目标已存在回 exists，不覆盖。 */

@@ -10,6 +10,7 @@ import { messageOf } from "../../doc/message";
 import { readImageFile } from "../../platform";
 import { documentStore } from "../../store/backend";
 import { AssetRejected, base64ToBytes, IMAGE_TYPES, isRelativeSrc } from "../../store/image-file";
+import { openReadOnly } from "../../store/document";
 import { currentDocId } from "../../store/library";
 import { say } from "../library/receipt";
 import { notUploadedText, placeImage, uploadTarget } from "./image-host";
@@ -109,6 +110,7 @@ function docIdOrSay(): string | null {
  * `earlier`：之前就没读出来的几张的原因，和这里的一起报（回执只留最后一句）。
  */
 export async function insertImageBytes(session: RichEditorSession, files: { name: string; data: Uint8Array }[], earlier: Phrase[] = []) {
+  if (openReadOnly()) return say(() => t("这是只读文件，不能插入图片。", "This file is read-only, so images cannot be inserted."), "warn");
   if (files.length === 0) {
     if (earlier.length > 0) say(() => t(`没能插入图片：${earlier.map(phrase).join("；")}`, `Could not insert images: ${earlier.map(phrase).join("; ")}`), "warn");
     return;

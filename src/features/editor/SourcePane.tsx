@@ -54,7 +54,7 @@ function bindMoveKeys(find: SourceFind): () => void {
 }
 
 /** `autoFocus` 默认 true；重建编辑框时焦点在别处（查找框）就传 false，不抢走正在打的字。 */
-export function SourcePane(props: { text: string; find: SourceFind; onChange: (text: string) => void; onReady?: (ref: EditorRef) => void; autoFocus?: boolean }) {
+export function SourcePane(props: { text: string; find: SourceFind; onChange: (text: string) => void; onReady?: (ref: EditorRef) => void; autoFocus?: boolean; readOnly?: boolean }) {
   let unbind: (() => void) | null = null;
   let mine: EditorRef | null = null;
   const release = () => {
@@ -90,6 +90,7 @@ export function SourcePane(props: { text: string; find: SourceFind; onChange: (t
           if (props.find.ref() === mine) props.find.setFocused(false);
         }}
         language="markdown"
+        readOnly={props.readOnly}
         autoFocus={props.autoFocus ?? true}
         softWrap
         lineNumbers={false}

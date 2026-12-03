@@ -9,11 +9,11 @@ import { computed, effect, type JSX, lifecycle, type Signal, signal, untracked, 
 import { messageOf } from "../../doc/message";
 import { configureEditorTitleBar, droppedPaths, fileLibrary, IS_MACOS, keepWindowOnClose, onOpenFiles, PROBE_GATEWAY, saveBeforeLeaving } from "../../platform";
 import { chooseBackend } from "../../store/backend";
-import { changedElsewhere, checkExternal, flush, openDocument, saveState, stashUnsaved } from "../../store/document";
+import { changedElsewhere, checkExternal, flush, openDocument, openReadOnly, saveState, stashUnsaved } from "../../store/document";
 import { currentDocId, markOpened, refreshLibrary, startLibrary } from "../../store/library";
 import { loadShortcutOverrides, saveShortcutOverrides, type ShortcutOverrides } from "../../store/settings";
 import { recoverUnsaved } from "../../store/unsaved";
-import { Notice } from "../../ui/notice";
+import { Notice, ReadOnlyNotice } from "../../ui/notice";
 import { FileActions } from "../files/FileActions";
 import { createLibraryActions, openFallback } from "../library/actions";
 import { DocDialogs } from "../library/DocDialogs";
@@ -217,6 +217,9 @@ export function EditorScreen() {
     <>
       <StorageNotice />
       <ConflictBar onTheirs={() => void reopen()} />
+      <If when={openReadOnly() && (opened().kind === "rich" || opened().kind === "source")}>
+        <ReadOnlyNotice />
+      </If>
     </>
   );
   return (
