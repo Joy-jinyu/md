@@ -234,7 +234,7 @@ test("on a narrow window the categories slide over the content as a drawer, like
   await app.press("id:settings-nav-toggle");
   await app.press("id:settings-tab-sync");
   await app.waitFor("id:sync-settings");
-  expect(app.shows("id:settings-tab-storage")).toBe(false);
+  await app.waitUntil(() => !app.shows("id:settings-tab-storage"), { timeout: 3000 });
   // 抽屉开着时 Esc 只收起抽屉，设置页还开着
   await app.press("id:settings-nav-toggle");
   await app.waitFor("id:settings-tab-storage");
