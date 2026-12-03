@@ -3,7 +3,7 @@
  * `compact`（窄窗口）：只留图标和短状态，读屏名照旧是完整的状态。布局见 DESIGN.md「M5：同步」。
  */
 import { t } from "../../i18n";
-import { Text } from "nsh";
+import { Text, View } from "nsh";
 import { Button as BaseButton } from "nsh/base";
 import { SIGN_IN_FLOW } from "../../platform";
 import { currentAccount } from "../../sync/account";
@@ -51,14 +51,17 @@ export function SyncButton(props: { compact: boolean; dense?: boolean }) {
         classList={{ "min-h-6": !!props.dense, "min-h-7": !props.dense }}
         class="shrink-0 flex-row items-center gap-1 rounded-(--radius) px-2 transition duration-180 ease-settle hover:bg-hover active:scale-[0.97] active:bg-pressed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none motion-reduce:active:scale-100"
       >
-        <If when={props.compact}>
-          <Icon name="refresh" size={14} color="muted-foreground" />
-        </If>
-        <If when={shown()}>
-          <Text style={{ numberOfLines: 1 }} class="text-xs" classList={{ "text-muted-foreground": !syncLabel().alert, "text-destructive": syncLabel().alert }}>
-            {shown()}
-          </Text>
-        </If>
+        {/* 包一层不变的 View：原因见 src/ui/button.tsx 的 Button */}
+        <View class="flex-row items-center gap-1">
+          <If when={props.compact}>
+            <Icon name="refresh" size={14} color="muted-foreground" />
+          </If>
+          <If when={shown()}>
+            <Text style={{ numberOfLines: 1 }} class="text-xs" classList={{ "text-muted-foreground": !syncLabel().alert, "text-destructive": syncLabel().alert }}>
+              {shown()}
+            </Text>
+          </If>
+        </View>
       </BaseButton>
     </If>
   );

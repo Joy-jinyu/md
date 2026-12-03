@@ -25,7 +25,7 @@ class WebTests(unittest.TestCase):
                 editor = page.get_by_test_id("editor")
                 expect(editor).to_be_visible()
                 placeholder = editor.get_by_role("button", name="Start writing here…")
-                saved = page.get_by_text("Saved", exact=True)
+                saved = page.get_by_text("Saved", exact=True).filter(visible=True)
 
                 first_title = "First document"
                 placeholder.click()
