@@ -91,15 +91,18 @@ function mapWriteError(e: unknown, rel: string): never {
   mapFsError(e, rel);
 }
 
-/** 能不能改这篇：文件本身和所在文件夹（写时先在同一文件夹建临时文件再改名）都要有写权限。 */
-async function writable(abs: string): Promise<boolean> {
+/**
+ * 能不能改这篇：文件本身和所在文件夹（写时先在同一文件夹建临时文件再改名）都要有写权限。
+ * 查之前文件刚被删掉（ENOENT 等）按 mapFsError 回 not-found，不当内部错误。
+ */
+async function writable(abs: string, rel: string): Promise<boolean> {
   try {
     await access(abs, constants.W_OK);
     await access(dirname(abs), constants.W_OK);
     return true;
   } catch (e) {
     if (DENIED.has(errno(e) ?? "")) return false;
-    throw e;
+    mapFsError(e, rel);
   }
 }
 
@@ -298,7 +301,7 @@ export class Library {
     const text = decodeDoc(bytes, String(rel));
     const target = await realpath(abs).catch((e) => mapFsError(e, String(rel)));
     const version = versionOf(bytes);
-    return (await writable(target)) ? { text, version } : { text, version, readOnly: true };
+    return (await writable(target, String(rel))) ? { text, version } : { text, version, readOnly: true };
   }
 
   /** 当前版本，文件不在（或路径已经不合规）时为 null。给 changed 事件用；不是 UTF-8、太大的文档也有版本。 */
@@ -322,7 +325,7 @@ export class Library {
       if (version !== baseVersion) throw new GatewayError("conflict", "文件在别处改过了", version);
       const target = await realpath(abs).catch((e) => mapFsError(e, String(rel)));
       // 只读文件所在的文件夹能写时，改名照样能盖掉它：先按权限拦下
-      if (!(await writable(target))) throw noAccess(String(rel));
+      if (!(await writable(target, String(rel)))) throw noAccess(String(rel));
       await writeAtomic(target, bytes, false).catch((e) => mapWriteError(e, String(rel)));
       return { version: versionOf(bytes) };
     });

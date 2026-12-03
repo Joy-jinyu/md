@@ -198,6 +198,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
       return source.isOn() ? null : session;
     },
     askLink: link.show,
+    readOnly: openReadOnly,
     askAtom: atom.insert,
     editAtom: atom.edit,
     toggleSource: source.toggle,

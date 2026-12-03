@@ -30,7 +30,7 @@ test("the command filter puts prefix matches first and ignores case and spaces",
 });
 
 test("only find, replace, the document list, the palette, settings, appearance and the file commands work in source-only documents", () => {
-  const ctx: CommandContext = { ui: createUi(), session: null, askLink: () => undefined, askAtom: () => undefined, toggleSource: null };
+  const ctx: CommandContext = { ui: createUi(), session: null, askLink: () => undefined, askAtom: () => undefined, readOnly: () => false, toggleSource: null };
   // 网站、更新日志、反馈的链接按打包时的部署配置拼，配没配都可能，不在这里断言
   const byDeployConfig = new Set(["help.website", "help.changelog", "help.feedback"]);
   const usable = ids(COMMANDS.filter((c) => available(c, ctx) && !byDeployConfig.has(c.id)));
@@ -60,7 +60,7 @@ test("only find, replace, the document list, the palette, settings, appearance a
 });
 
 test("「同步…」 is only offered when sync is configured (a GitHub OAuth App client id)", () => {
-  const ctx: CommandContext = { ui: createUi(), session: null, askLink: () => undefined, askAtom: () => undefined, toggleSource: null };
+  const ctx: CommandContext = { ui: createUi(), session: null, askLink: () => undefined, askAtom: () => undefined, readOnly: () => false, toggleSource: null };
   const sync = COMMANDS.filter((c) => c.id === "file.sync");
   const before = syncConfig();
   try {

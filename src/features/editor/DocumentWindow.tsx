@@ -234,6 +234,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
   });
 
   const changed = (text: string) => {
+    if (props.original.readOnly) return;
     latest = joinEndings(text, endings);
     stopTimer();
     if (latest === stored && !copyNeeded()) {
@@ -258,7 +259,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
     }
   };
 
-  const ctx: CommandContext = { ui, session: null, askLink: nothing, askAtom: nothing, toggleSource: null, find: () => find.engine };
+  const ctx: CommandContext = { ui, session: null, askLink: nothing, askAtom: nothing, readOnly: () => props.original.readOnly === true, toggleSource: null, find: () => find.engine };
   registerWindowMenu(window, {
     ctx,
     handles: (id) => OWN_COMMANDS.has(id),

@@ -43,6 +43,8 @@ export function fakeGateway(seed: Record<string, string>) {
     uploads: 0,
     /** 只读的文档（文件或所在文件夹没有写权限）：read 带 readOnly，write 回 no-access。 */
     readOnly: [] as string[],
+    /** 打开以后才变成只读的文档：read 不带 readOnly，write 回 no-access。 */
+    lockedLater: [] as string[],
   };
   /** 图片：文库内路径 → base64。名字按内容编号，同一张图只存一份。 */
   const assets = new Map<string, string>();
@@ -68,7 +70,7 @@ export function fakeGateway(seed: Record<string, string>) {
         return { ok: true, result: { text: docs.get(path), version: versions.get(path), ...(state.readOnly.includes(path) ? { readOnly: true } : {}) } };
       case "write":
         if (!docs.has(path)) return fail("not-found", "找不到");
-        if (state.readOnly.includes(path)) return fail("no-access", "没有权限");
+        if (state.readOnly.includes(path) || state.lockedLater.includes(path)) return fail("no-access", "没有权限");
         if (versions.get(path) !== m.baseVersion) return fail("conflict", "文件在别处改过了", versions.get(path));
         docs.set(path, m.text);
         bump(path);

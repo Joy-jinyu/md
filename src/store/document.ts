@@ -8,7 +8,7 @@ import { log } from "../log";
 import { t } from "../i18n";
 import { signal } from "nsh";
 import { documentStore, elsewhereWords, wroteInWindow } from "./backend";
-import type { DocMeta, Version, WriteResult } from "./document-store";
+import { type DocMeta, ReadOnlyFile, type Version, type WriteResult } from "./document-store";
 import { addSnapshot, dropHistory, makeRoom, moveHistory, noteSaved } from "./history";
 import { isQuotaError } from "./kv";
 import { noteMeta, noteTitle } from "./library";
@@ -53,6 +53,8 @@ let openId: string | null = null;
 let base: Version = 0;
 /** 存储里现在的正文，相同就不再写。 */
 let stored = "";
+/** 打开以后才变成只读时没存上的那版（编辑器里显示的就是它）：另存为、复制为 Markdown 要拿到它，不是磁盘上的旧版。 */
+let unsaved: string | null = null;
 /** 取最新 Markdown 的函数；有它说明还有改动没写。 */
 let produce: (() => string) | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -102,6 +104,7 @@ export async function openDocument(id: string): Promise<string | null> {
   closed = false;
   held = false;
   attempted = null;
+  unsaved = null;
   readOnly.set(read.readOnly === true);
   state.set({ kind: "idle" });
   await documentStore.sweepAssets?.(id, read.text).catch((e: unknown) => log.warn("unused images not swept", id, e));
@@ -123,7 +126,7 @@ export function markChanged(next: () => string) {
 
 /** 这篇文档现在的 Markdown：有还没写进存储的改动就现取。 */
 export function latestDocument(): string {
-  return produce ? produce() : stored;
+  return produce ? produce() : unsaved ?? stored;
 }
 
 /**
@@ -166,6 +169,21 @@ function fail(next: () => string, e: unknown, text?: string): SaveResult {
   const error = toSaveError(e);
   state.set({ kind: "error", error });
   return { ok: false, error };
+}
+
+/**
+ * 打开以后文件才变成只读（写的时候网关回没有权限）：这篇转成只读，编辑器里的字不动；
+ * 这次没存上的内容存进版本历史，存不进去（存储满了）就留在应急键里，下次启动再并。
+ */
+async function becameReadOnly(id: string, next: () => string, text: string, e: ReadOnlyFile): Promise<SaveResult> {
+  readOnly.set(true);
+  if (!(await addSnapshot(id, text))) return fail(next, e, text);
+  attempted = null;
+  unsaved = text;
+  dropStash(id);
+  const error: SaveError = { quota: false, conflict: false, deleted: false, detail: t(`${e.message}。这次的修改存进了版本历史（「⋯」→「版本历史」）`, `${e.message}. Your edits were saved to Version History in the document’s More actions menu.`) };
+  state.set({ kind: "error", error });
+  return OK;
 }
 
 /** 没有没写的改动了：状态是「已保存」，应急键也不用留。 */
@@ -215,6 +233,7 @@ async function flushNow(): Promise<SaveResult> {
     }
     written(id, text, result);
   } catch (e) {
+    if (e instanceof ReadOnlyFile) return becameReadOnly(id, next, text, e);
     return fail(next, e, text);
   }
   return settle(id);
@@ -396,6 +415,11 @@ export function checkExternal(): Promise<"same" | "reload" | "conflict"> {
       return "conflict";
     }
     if (now.version === base) return "same";
+    // 打开后变成只读的：没存上的已经在版本历史里，别处改了直接载入，不出冲突条
+    if (readOnly() && !produce) {
+      closed = true;
+      return "reload";
+    }
     fromWindow = wroteInWindow(id, now.version);
     // 断线前写进去了、只是没收到回复：是自己写的那一版。还有没写的改动就接着存
     if (now.text === attempted) {
