@@ -3,7 +3,7 @@ import { t } from "../../i18n";
 import { IN_BROWSER } from "../../platform";
 import type { IconName } from "../../ui/icon";
 
-export type SectionId = "shortcuts" | "language" | "storage" | "gateway" | "image-host" | "sync";
+export type SectionId = "shortcuts" | "language" | "storage" | "gateway" | "image-host" | "sync" | "ai-provider";
 
 export interface Section {
   id: SectionId;
@@ -27,6 +27,7 @@ const ALL: Section[] = [
   section("storage", "hardDrive", "存储", "Storage", "文档和图片存在哪。", "See where documents and images are stored."),
   section("gateway", "plug", "本机网关", "Local gateway", "让网页版把文档存成你电脑上的 .md 文件。", "Save documents from the web editor as local .md files."),
   section("image-host", "image", "图床", "Image hosting", "粘贴、插入的图片传到你的图床，正文写图床给的外链地址。", "Upload inserted images to your image host and write their URLs into the document."),
+  section("ai-provider", "plug", "模型服务商", "Model Provider", "配置 AI 编辑使用的模型。", "Configure the model used by AI Edit."),
   section("sync", "refresh", "同步", "Sync", "登录 GitHub，把文档同步到你的私密 Gist：不公开列出，但拿到链接的人能看。", "Sign in to GitHub to sync your documents to secret Gists. Secret Gists aren’t listed publicly, but anyone with the link can read them."),
 ];
 

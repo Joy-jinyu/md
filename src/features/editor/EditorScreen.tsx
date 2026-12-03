@@ -14,6 +14,9 @@ import { currentDocId, markOpened, refreshLibrary, startLibrary } from "../../st
 import { loadShortcutOverrides, saveShortcutOverrides, type ShortcutOverrides } from "../../store/settings";
 import { recoverUnsaved } from "../../store/unsaved";
 import { Notice } from "../../ui/notice";
+import { AiGuide } from "../ai/AiGuide";
+import { aiGuideOpen } from "../ai/guide-state";
+import { settingsOpen } from "../settings/open";
 import { FileActions } from "../files/FileActions";
 import { createLibraryActions, openFallback } from "../library/actions";
 import { DocDialogs } from "../library/DocDialogs";
@@ -34,7 +37,7 @@ import { MermaidRenderer } from "./mermaid";
 import { RichDocument } from "./RichDocument";
 import { openRich, type RichOpened } from "./rich-session";
 import { SourceDocument } from "./SourceDocument";
-import { closeTransients } from "./ui-state";
+import { closeTransients, returnFocusToEditor } from "./ui-state";
 
 /**
  * 所见即所得方式能流畅打开的上限，超过任何一个就用源码方式打开。
@@ -162,6 +165,14 @@ export function EditorScreen() {
     const id = currentDocId();
     if (id) await showOrFallback(id);
   };
+  const checkAiSource = async () => {
+    const status = await checkExternal();
+    if (status === "reload") {
+      await reopen();
+      say(() => t("原文已变动。请重新选择文字，再生成预览。", "The source changed. Select the text again and generate a new preview."), "warn");
+    }
+    return status === "same";
+  };
   const openFromSystem = (paths: string[]) => paths[0] && requestLibrary({ kind: "openPath", path: paths[0] });
   /** 拖进窗口的本地文件（macOS 给路径）：图片插进开着的文档，别的当文档打开。网页里给的是文件本身，只收图片（images.ts 的 `dropImageFiles`）。 */
   const dropped = (paths: string[]) => {
@@ -230,8 +241,14 @@ export function EditorScreen() {
     >
       <If when={!IS_MACOS}>{notices()}</If>
       <FileActions />
-      {screen(opened(), IS_MACOS ? notices : undefined)}
+      {screen(opened(), IS_MACOS ? notices : undefined, checkAiSource)}
       <SettingsScreen onApply={(next) => void applyShortcuts(next)} />
+      <If when={aiGuideOpen()}>
+        <AiGuide open onClose={() => {
+          aiGuideOpen.set(false);
+          if (!settingsOpen()) returnFocusToEditor();
+        }} />
+      </If>
       <QuickOpen />
       <HistoryDialog />
       <DocDialogs />
@@ -268,12 +285,12 @@ function Receipts(props: { settingsProblem: Signal<Phrase> }) {
   );
 }
 
-function screen(current: Opened, notices?: () => JSX.Element) {
+function screen(current: Opened, notices: (() => JSX.Element) | undefined, checkAiSource: () => Promise<boolean>) {
   switch (current.kind) {
     case "loading":
       return notices?.() ?? null;
     case "rich":
-      return <RichDocument doc={current.doc} tooBig={tooBigForRich} notices={notices} />;
+      return <RichDocument doc={current.doc} tooBig={tooBigForRich} notices={notices} checkAiSource={checkAiSource} />;
     case "source":
       return <SourceDocument markdown={current.markdown} notice={current.notice} notices={notices} />;
     case "failed":

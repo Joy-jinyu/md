@@ -127,12 +127,15 @@ export function Segmented<T extends string>(props: { label: string; value: T; op
               onPress={() => props.onChange(o().value)}
               class={`min-h-7 flex-row items-center gap-1 rounded-(--radius-sm) px-3 transition duration-180 ease-settle hover:bg-hover active:bg-pressed selected:bg-pressed motion-reduce:transition-none ${FOCUS_RING}`}
             >
-              <If when={on()}>
-                <Icon name="check" size={12} color="primary" />
-              </If>
-              <Text class="text-xs" classList={{ "font-medium text-strong": on(), "text-muted-foreground": !on() }}>
-                {o().label}
-              </Text>
+              {/* 包一层不变的 View：原因见 src/ui/button.tsx 的 Button */}
+              <View class="flex-row items-center gap-1">
+                <If when={on()}>
+                  <Icon name="check" size={12} color="primary" />
+                </If>
+                <Text class="text-xs" classList={{ "font-medium text-strong": on(), "text-muted-foreground": !on() }}>
+                  {o().label}
+                </Text>
+              </View>
             </BaseButton>
           );
         }}

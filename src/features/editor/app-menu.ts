@@ -5,7 +5,7 @@
  */
 import { cleanup, computed, effect } from "nsh";
 import { t } from "../../i18n";
-import { type AppMenu, type MenuEntry, setMenuBar, showWindow, type SystemMenuRole } from "../../platform";
+import { type AppMenu, IS_MACOS, type MenuEntry, setMenuBar, showWindow, type SystemMenuRole } from "../../platform";
 import { ALERT_KINDS, type AppCommand, type CommandContext, commandById, menuEnabled } from "./commands";
 import { keyOf } from "./keybindings";
 import { toKeymapName } from "./keys";
@@ -118,14 +118,14 @@ const MENUS: { label: () => string; items: Layout[] }[] = [
   { label: () => t("窗口", "Window"), items: [...role("minimize", "zoom"), sep, ...role("toggleFullScreen")] },
   {
     label: () => t("帮助", "Help"),
-    items: [...cmd("help.markdown"), sep, ...cmd("help.website", "help.changelog", "help.feedback"), sep, ...cmd("help.shortcuts")],
+    items: [...cmd("help.markdown"), ...(IS_MACOS ? cmd("help.ai") : []), sep, ...cmd("help.website", "help.changelog", "help.feedback"), sep, ...cmd("help.shortcuts")],
   },
 ];
 
 let runner: ((c: AppCommand) => void) | null = null;
 
 /** 不属于某篇文档的命令：独立窗口在前台时也能用，交给主窗口跑。这些要在主窗口里弹东西，跑之前把主窗口拿到前面。 */
-const MAIN_WINDOW_COMMANDS = new Set(["view.settings", "file.new", "file.open", "file.quickOpen", "help.shortcuts"]);
+const MAIN_WINDOW_COMMANDS = new Set(["view.settings", "file.new", "file.open", "file.quickOpen", "help.shortcuts", "help.ai"]);
 /** 同上，但不用看主窗口（换主题、开网页），主窗口不动。 */
 const ANY_WINDOW_COMMANDS = new Set(["theme.system", "theme.light", "theme.dark", "help.markdown", "help.website", "help.changelog", "help.feedback"]);
 

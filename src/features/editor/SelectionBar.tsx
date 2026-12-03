@@ -3,6 +3,7 @@ import { signal, Text, View } from "nsh";
 import { chain, command, extendMarkRange, type RichEditorSession, unsetLink } from "nsh/base";
 import { t } from "../../i18n";
 import { Button } from "../../ui/button";
+import { aiEditLabel } from "../ai/actions";
 import { atomSource, type AtomPromptState, isAtomKind } from "./AtomPrompt";
 import { openFullView } from "./BlockFullView";
 import { commandById } from "./commands";
@@ -51,7 +52,7 @@ const BLOCKS = [
 ];
 
 /** 选中文字时的格式条：粗、斜、删、码、亮、链，和把这一块转成正文或标题。 */
-export function FormatBar(props: { session: RichEditorSession; revision: () => number; onLink: () => void }) {
+export function FormatBar(props: { session: RichEditorSession; revision: () => number; onLink: () => void; onAi?: () => void }) {
   const s = props.session;
   const on = (test: () => boolean) => {
     void props.revision();
@@ -89,6 +90,10 @@ export function FormatBar(props: { session: RichEditorSession; revision: () => n
           />
         )}
       </Each>
+      <If when={props.onAi}>
+        <View class="mx-1 h-4 w-px bg-border" />
+        <Button testID="bar-ai-edit" label={aiEditLabel()} onPress={props.onAi} />
+      </If>
     </View>
   );
 }

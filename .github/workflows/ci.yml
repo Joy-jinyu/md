@@ -40,6 +40,8 @@ jobs:
     env:
       PAIRDOWN_SITE: http://127.0.0.1:8813
       PAIRDOWN_GITHUB_CLIENT_ID: pairdownci
+      PAIRDOWN_AI_WEB_ORIGINS: https://pairdown-ai.example.test
+      E2E_AI_ORIGIN: https://pairdown-ai.example.test
       WRANGLER_SEND_METRICS: "false"
     steps:
       - uses: actions/checkout@v4

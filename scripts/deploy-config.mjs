@@ -26,6 +26,21 @@ export function site() {
   return v;
 }
 
+/** 网页 AI 默认直连两家服务商，可部署时追加明确的 HTTPS 来源。 */
+export function aiWebOrigins() {
+  const defaults = ["https://api.anthropic.com", "https://api.openai.com"];
+  const configured = raw("PAIRDOWN_AI_WEB_ORIGINS").trim();
+  if (!configured) return defaults;
+
+  const origins = configured.split(",").map((value) => value.trim());
+  for (const origin of origins) {
+    if (!SITE.test(origin) || !origin.startsWith("https://") || URL.parse(origin)?.origin !== origin) {
+      throw new Error("PAIRDOWN_AI_WEB_ORIGINS 必须是用逗号分隔的 HTTPS 来源，每项不带路径或结尾的 /。");
+    }
+  }
+  return [...new Set([...defaults, ...origins])];
+}
+
 export function clientId() {
   const v = raw("PAIRDOWN_GITHUB_CLIENT_ID");
   if (v !== "" && !CLIENT_ID.test(v)) throw new Error(`PAIRDOWN_GITHUB_CLIENT_ID 只能有字母、数字和点：${v}`);
