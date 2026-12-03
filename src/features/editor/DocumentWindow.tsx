@@ -15,7 +15,7 @@ import { noteSaved } from "../../store/history";
 import { scopedKey, STASH_PREFIX } from "../../store/kv";
 import { currentDocId, noteMeta, noteTitle } from "../../store/library";
 import { Button } from "../../ui/button";
-import { Notice } from "../../ui/notice";
+import { Notice, ReadOnlyNotice } from "../../ui/notice";
 import { type CommandContext, runCommand } from "./commands";
 import { createFindState, FindBar } from "./FindBar";
 import { once } from "./key-once";
@@ -234,6 +234,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
   });
 
   const changed = (text: string) => {
+    if (props.original.readOnly) return;
     latest = joinEndings(text, endings);
     stopTimer();
     if (latest === stored && !copyNeeded()) {
@@ -258,7 +259,7 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
     }
   };
 
-  const ctx: CommandContext = { ui, session: null, askLink: nothing, askAtom: nothing, toggleSource: null, find: () => find.engine };
+  const ctx: CommandContext = { ui, session: null, askLink: nothing, askAtom: nothing, readOnly: () => props.original.readOnly === true, toggleSource: null, find: () => find.engine };
   registerWindowMenu(window, {
     ctx,
     handles: (id) => OWN_COMMANDS.has(id),
@@ -270,12 +271,16 @@ function DocumentWindow(props: { id: string; original: ReadResult }) {
   return (
     <View class="flex-1 bg-background">
       <FindBar ui={ui} state={findState} engine={() => find.engine} onClose={refocus} />
+      <If when={props.original.readOnly}>
+        <ReadOnlyNotice />
+      </If>
       <Each of={[shown()]}>
         {(item) => (
           <SourcePane
             text={item().text}
             find={find}
             onChange={changed}
+            readOnly={props.original.readOnly}
             autoFocus={item().focus}
             onReady={(ref) => item().selections.length > 0 && ref.setSelections(item().selections)}
           />

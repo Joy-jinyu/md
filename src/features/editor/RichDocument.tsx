@@ -4,7 +4,7 @@ import { cleanup, Clipboard, effect, type JSX, signal, untracked, View } from "n
 import { chain, RichEditor, type RichEditorSession, scrollIntoView, setTextSelection } from "nsh/base";
 import { phrase, t } from "../../i18n";
 import { droppedPaths, PLAIN_PASTE_KEY } from "../../platform";
-import { markChanged } from "../../store/document";
+import { markChanged, openReadOnly } from "../../store/document";
 import { Notice } from "../../ui/notice";
 import { AtomPrompt, createAtomPrompt } from "./AtomPrompt";
 import { BlockFullView } from "./BlockFullView";
@@ -198,6 +198,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
       return source.isOn() ? null : session;
     },
     askLink: link.show,
+    readOnly: openReadOnly,
     askAtom: atom.insert,
     editAtom: atom.edit,
     toggleSource: source.toggle,
@@ -368,8 +369,9 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
             editor={session}
             accessibilityLabel={t("正文", "Body")}
             placeholder={t("从这里开始写…", "Start writing here…")}
-            autoFocus
-            editable={!source.isOn()}
+            // 不能改的正文拿着焦点时，nsh 的网页宿主不把应用快捷键（Cmd+F、Cmd+Alt+/）交给 keymap（2026-12-03 实测），所以只读时不抢焦点
+            autoFocus={!openReadOnly()}
+            editable={!source.isOn() && !openReadOnly()}
             class="flex-1"
             classes={EDITOR_CLASSES}
             styles={{ content: { width: columnOuterWidth() } }}
@@ -407,7 +409,7 @@ export function RichDocument(props: { doc: RichOpened; tooBig: (markdown: string
             }
           />
         </View>
-        <If when={source.view()}>{(v) => <SourcePane text={v().text} find={sourceFind} onChange={sourceEdited} onReady={source.ready} />}</If>
+        <If when={source.view()}>{(v) => <SourcePane text={v().text} find={sourceFind} onChange={sourceEdited} onReady={source.ready} readOnly={openReadOnly()} />}</If>
       </WithSidebar>
       <BlockFullView />
       <CommandPalette ctx={ctx} headings={() => (source.isOn() ? [] : freshHeadings())} run={run} onJump={(h) => jumpTo(session, h)} onClose={refocus} />

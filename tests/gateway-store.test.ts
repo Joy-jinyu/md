@@ -31,6 +31,16 @@ test("a document is read and saved through the gateway, and an edit made elsewhe
   expect(await store.read("gone.md")).toBe(null);
 });
 
+test("a file without write permission reads as read-only, and a refused write says so", async () => {
+  const { gw, store } = await connected({ "ro.md": "keep\n", "rw.md": "free\n" });
+  gw.state.readOnly = ["ro.md"];
+  const ro = await store.read("ro.md");
+  expect(ro?.readOnly).toBe(true);
+  expect((await store.read("rw.md"))?.readOnly ?? false).toBe(false);
+  await expect(store.write("ro.md", "mine\n", ro?.version ?? "")).rejects.toThrow("read-only");
+  expect(gw.docs.get("ro.md")).toBe("keep\n");
+});
+
 test("new and renamed documents get clean file names and never replace an existing file", async () => {
   const { gw, store } = await connected({ "Plan.md": "keep\n" });
   const made = await store.create("a/b: c?", "x\n");

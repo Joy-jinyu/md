@@ -1,9 +1,9 @@
 import { Storage } from "nsh";
 import { expect, test } from "nsh/test";
-import { changeLocale } from "../src/i18n";
+import { changeLocale, phrase } from "../src/i18n";
 import { followStoreChanges } from "../src/features/library/external";
 import { beginSwitch, chooseBackend, documentStore, gatewayRefusal, missedGatewayLibrary, pinBackend, storageKind, useGateway } from "../src/store/backend";
-import { flush, markChanged, openDocument, saveState } from "../src/store/document";
+import { checkExternal, flush, latestDocument, markChanged, openDocument, openReadOnly, saveState } from "../src/store/document";
 import { addSnapshot, historyKey, setHistoryScope, snapshotsOf } from "../src/store/history";
 import { openGateway } from "../src/store/gateway-store";
 import { createDocument, LAST_OPENED_KEY, markOpened, moveDocument, renameDocument, startLibrary } from "../src/store/library";
@@ -149,6 +149,44 @@ test("unsaved text for the same path in two gateway libraries is kept apart, and
   await recoverUnsaved();
   expect(gwA.docs.get("n.md")).toBe("a1\n");
   expect(stashesElsewhere()).toEqual([]);
+});
+
+test("unsaved text left on a read-only file goes into its version history once, without a failed-recovery warning", async () => {
+  await Storage.clear();
+  const gw = fakeGateway({ "ro.md": "keep\n" });
+  gw.state.readOnly = ["ro.md"];
+  await useGateway(await connectTo(gw));
+  writeStash({ id: "ro.md", base: (await documentStore.read("ro.md"))?.version ?? "", text: "typed\n" });
+  await sleep(20);
+  const note = await recoverUnsaved();
+  const said = note ? phrase(note.text) : "";
+  expect(said).toContain("read-only");
+  expect(said).not.toContain("Could not recover");
+  expect(gw.docs.get("ro.md")).toBe("keep\n");
+  expect(await stashKeys()).toEqual([]);
+  expect((await snapshotsOf("ro.md")).map((s) => s.text)).toContain("typed\n");
+  expect(await recoverUnsaved()).toBe(null);
+});
+
+test("a file that turns read-only after opening becomes read-only on save, and the edit goes into its version history", async () => {
+  await Storage.clear();
+  const gw = fakeGateway({ "late.md": "keep\n" });
+  await useGateway(await connectTo(gw));
+  await openDocument("late.md");
+  expect(openReadOnly()).toBe(false);
+  gw.state.lockedLater = ["late.md"];
+  markChanged(() => "typed\n");
+  await flush();
+  expect(openReadOnly()).toBe(true);
+  expect(gw.docs.get("late.md")).toBe("keep\n");
+  expect((await snapshotsOf("late.md")).map((s) => s.text)).toContain("typed\n");
+  expect(await stashKeys()).toEqual([]);
+  const now = saveState();
+  expect(now.kind === "error" ? now.error.detail : "").toContain("Version History");
+  // 另存为、复制为 Markdown 拿到的是编辑器里那版；别处再改了直接载入，不出冲突
+  expect(latestDocument()).toBe("typed\n");
+  gw.edit("late.md", "changed elsewhere\n");
+  expect(await checkExternal()).toBe("reload");
 });
 
 test("each storage remembers its own last opened document", async () => {

@@ -52,6 +52,8 @@ export interface CommandContext {
   askAtom(kind: AtomKind): void;
   /** 打开 `pos` 处原子节点的源码编辑框，里面先放着 `source`。源码视图里没有。 */
   editAtom?(kind: AtomKind, pos: number, source: string): void;
+  /** 这个页面（编辑页或独立窗口）开着的文档没有写权限：只给看，改正文的命令都不能用。 */
+  readOnly: () => boolean;
   /** 在所见即所得和源码之间切换；只能用源码方式打开的文档是 null。 */
   toggleSource: (() => void) | null;
   /** 光标所在代码块的工具（语言、复制）；光标不在代码块里时什么也不做。源码视图里没有。 */
@@ -403,8 +405,12 @@ const WORKS_IN_SOURCE = new Set([
 const NEEDS_RESIZABLE_IMAGE = new Set(IMAGE_SIZE.map((c) => c.id));
 const NEEDS_IMAGE = new Set(IMAGE_EDITS.map((c) => c.id));
 
+/** 只读文档里还能用的编辑类命令：只动选区、复制、跳转，不改正文。视图类里的「查找并替换」反过来不给用。 */
+const WORKS_READ_ONLY = new Set(["edit.selectWord", "edit.selectLine", "edit.selectFormat", "edit.copyMarkdown", "edit.jumpTop", "edit.jumpBottom"]);
+
 /** 这条命令现在能不能用。 */
 export function available(c: AppCommand, ctx: CommandContext): boolean {
+  if (ctx.readOnly() && (c.id === "view.replace" || !isViewCommand(c)) && !WORKS_READ_ONLY.has(c.id)) return false;
   if (c.id === "view.source") return ctx.toggleSource !== null;
   // 没配置同步（没有 client id）时不给入口；设置页的「同步」页签留着，那里说明怎么配
   if (c.id === "file.sync") return syncConfigured(SIGN_IN_FLOW === "web");

@@ -94,6 +94,36 @@ test("list：读不了的子目录跳过并记日志，别的照常列", { skip:
   }
 });
 
+// root 不受文件权限限制，这条在 root 下跳过
+test("只读文件、只读文件夹里的文档：read 标 readOnly，write / create / putAsset 回 no-access，原文不变，不记成内部错误", { skip: process.getuid?.() === 0 }, async (t) => {
+  const { dir, logs, connect } = await setup(t);
+  await mkdir(join(dir, "locked"));
+  await writeFile(join(dir, "locked", "in-dir.md"), "a");
+  await mkdir(join(dir, "pics", "assets"), { recursive: true });
+  await chmod(join(dir, "pics", "assets"), 0o555);
+  await writeFile(join(dir, "ro.md"), "b");
+  await writeFile(join(dir, "rw.md"), "c");
+  await chmod(join(dir, "ro.md"), 0o444);
+  await chmod(join(dir, "locked"), 0o555);
+  try {
+    const c = await connect();
+    const cases: [string, boolean, string][] = [["locked/in-dir.md", true, "a"], ["ro.md", true, "b"], ["rw.md", false, "c"]];
+    for (const [path, readOnly, text] of cases) {
+      const r = resultOf<{ text: string; version: string; readOnly?: boolean }>(await c.request("read", { path }));
+      assert.equal(r.readOnly === true, readOnly, path);
+      if (!readOnly) continue;
+      assert.equal(codeOf(await c.request("write", { path, text: "x", baseVersion: r.version })), "no-access", path);
+      assert.equal(await readFile(join(dir, path), "utf8"), text, path);
+    }
+    assert.equal(codeOf(await c.request("create", { path: "locked/new.md", text: "x" })), "no-access");
+    for (const doc of ["locked/in-dir.md", "pics/a.md"]) assert.equal(codeOf(await c.request("putAsset", { doc, data: PNG.toString("base64") })), "no-access", doc);
+    assert.ok(!logs.some((l) => l.includes("EACCES")), logs.join("\n"));
+  } finally {
+    await chmod(join(dir, "locked"), 0o755);
+    await chmod(join(dir, "pics", "assets"), 0o755);
+  }
+});
+
 test("create 的上级是文件 → bad-path，不是 exists", async (t) => {
   const { dir, connect } = await setup(t);
   await writeFile(join(dir, "x"), "x");

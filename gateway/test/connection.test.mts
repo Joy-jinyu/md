@@ -126,9 +126,15 @@ test("日志：Host / Origin 截断并去掉控制字符；文件错误不带绝
   await rawUpgrade(port, { Origin: "https://evil\x1b[31m.example" }, Buffer.alloc(0), false);
   await writeFile(join(dir, "locked.md"), "x");
   await chmod(join(dir, "locked.md"), 0o000);
-  const c = await connect();
-  assert.equal(codeOf(await c.request("read", { path: "locked.md" })), "internal");
-  await chmod(join(dir, "locked.md"), 0o644);
+  try {
+    const c = await connect();
+    assert.equal(codeOf(await c.request("read", { path: "locked.md" })), "no-access");
+    // 没有权限已是协议错误、不记日志；列表读不了它时记一行（带错误码，不带路径）
+    await c.request("list");
+  } finally {
+    await chmod(join(dir, "locked.md"), 0o644);
+  }
+  assert.ok(logs.some((l) => l.includes("EACCES")), logs.join("\n"));
   assert.ok(logs.length >= 3, logs.join("\n"));
   for (const l of logs) {
     assert.ok(l.length <= 400, `日志太长：${l.length}`);
