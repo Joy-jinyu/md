@@ -1,7 +1,7 @@
 import { isUtf8 } from "node:buffer";
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { link, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink } from "node:fs/promises";
+import { constants, createReadStream } from "node:fs";
+import { access, link, lstat, mkdir, open, readdir, readFile, realpath, rename, stat, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { describeError, errno, GatewayError } from "./errors.mts";
 import { sniffImage } from "./image.mts";
@@ -70,13 +70,40 @@ async function sweepTemp(dir: string, depth: number, log: (s: string) => void): 
 const notFound = (rel: string) => new GatewayError("not-found", `找不到：${rel}`);
 const docTooLarge = () => new GatewayError("too-large", `文档超过 ${MAX_DOC_BYTES / 1024 / 1024} MiB`);
 
-/** 把 node 的文件错误换成协议错误码；不认识的原样抛出，由 server 记成 internal。 */
+const noAccess = (rel: string) => new GatewayError("no-access", `没有权限（只读）：${rel}`);
+const DENIED = new Set(["EACCES", "EPERM", "EROFS"]);
+
+/**
+ * 把 node 的文件错误换成协议错误码；不认识的原样抛出，由 server 记成 internal。
+ * EPERM 在 macOS 上 unlink 文件夹时也会报，所以只有写文件的地方（mapWriteError）才把它当没有权限。
+ */
 function mapFsError(e: unknown, rel: string): never {
   const code = errno(e);
   if (code === "ENOENT" || code === "ENOTDIR") throw notFound(rel);
   if (code === "EISDIR" || code === "EPERM") throw new GatewayError("bad-path", `不是文件：${rel}`);
   if (code === "EEXIST") throw new GatewayError("exists", `已存在：${rel}`);
+  if (code === "EACCES" || code === "EROFS") throw noAccess(rel);
   throw e;
+}
+
+function mapWriteError(e: unknown, rel: string): never {
+  if (errno(e) === "EPERM") throw noAccess(rel);
+  mapFsError(e, rel);
+}
+
+/**
+ * 能不能改这篇：文件本身和所在文件夹（写时先在同一文件夹建临时文件再改名）都要有写权限。
+ * 查之前文件刚被删掉（ENOENT 等）按 mapFsError 回 not-found，不当内部错误。
+ */
+async function writable(abs: string, rel: string): Promise<boolean> {
+  try {
+    await access(abs, constants.W_OK);
+    await access(dirname(abs), constants.W_OK);
+    return true;
+  } catch (e) {
+    if (DENIED.has(errno(e) ?? "")) return false;
+    mapFsError(e, rel);
+  }
 }
 
 /** 建上级目录；路径里有一级是文件时 mkdir 报 EEXIST / ENOTDIR，这不是「目标已存在」，回 bad-path。 */
@@ -268,10 +295,13 @@ export class Library {
     }
   }
 
-  async read(rel: unknown): Promise<{ text: string; version: string }> {
+  async read(rel: unknown): Promise<{ text: string; version: string; readOnly?: true }> {
     const abs = await resolveInLibrary(this.root, rel, "doc");
     const bytes = await readDocBytes(abs, String(rel));
-    return { text: decodeDoc(bytes, String(rel)), version: versionOf(bytes) };
+    const text = decodeDoc(bytes, String(rel));
+    const target = await realpath(abs).catch((e) => mapFsError(e, String(rel)));
+    const version = versionOf(bytes);
+    return (await writable(target, String(rel))) ? { text, version } : { text, version, readOnly: true };
   }
 
   /** 当前版本，文件不在（或路径已经不合规）时为 null。给 changed 事件用；不是 UTF-8、太大的文档也有版本。 */
@@ -294,7 +324,9 @@ export class Library {
       const version = versionOf(current);
       if (version !== baseVersion) throw new GatewayError("conflict", "文件在别处改过了", version);
       const target = await realpath(abs).catch((e) => mapFsError(e, String(rel)));
-      await writeAtomic(target, bytes, false).catch((e) => mapFsError(e, String(rel)));
+      // 只读文件所在的文件夹能写时，改名照样能盖掉它：先按权限拦下
+      if (!(await writable(target, String(rel)))) throw noAccess(String(rel));
+      await writeAtomic(target, bytes, false).catch((e) => mapWriteError(e, String(rel)));
       return { version: versionOf(bytes) };
     });
   }
@@ -304,7 +336,7 @@ export class Library {
       const bytes = encodeDoc(text);
       const abs = await resolveInLibrary(this.root, rel, "doc");
       await mkdirParent(abs, String(rel));
-      await writeAtomic(abs, bytes, true).catch((e) => mapFsError(e, String(rel)));
+      await writeAtomic(abs, bytes, true).catch((e) => mapWriteError(e, String(rel)));
       return { version: versionOf(bytes) };
     });
   }
@@ -352,7 +384,7 @@ export class Library {
       let existed = await exists(abs);
       if (!existed) {
         await mkdirParent(abs, path);
-        existed = await writeAtomic(abs, bytes, true).then(() => false, (e) => (errno(e) === "EEXIST" ? true : Promise.reject(e)));
+        existed = await writeAtomic(abs, bytes, true).then(() => false, (e) => (errno(e) === "EEXIST" ? true : mapWriteError(e, path)));
       }
       return { path, src: srcFromAssetPath(doc, path), existed };
     });

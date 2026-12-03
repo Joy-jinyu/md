@@ -33,6 +33,8 @@ export interface DocMeta {
 export interface ReadResult {
   text: string;
   version: Version;
+  /** 文件没有写权限（只读文件或只读文件夹）：编辑器只给看，不写。只有文件类后端会给。 */
+  readOnly?: boolean;
 }
 
 /** 写的结果：版本对不上时不覆盖，带回存储里现在的版本（这篇不在了是空串），交给界面让用户选。 */
@@ -54,6 +56,9 @@ export class NameTaken extends Error {
     super(message);
   }
 }
+
+/** 写的时候才发现这篇没有写权限（打开以后才变成只读）：message 是给人看的原因。 */
+export class ReadOnlyFile extends Error {}
 
 /** 网关太旧，不认图床的请求：调用方当没有图床，图片照旧存本地。 */
 export class ImageHostUnsupported extends Error {}

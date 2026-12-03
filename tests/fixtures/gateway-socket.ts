@@ -1,11 +1,11 @@
 /**
  * 把页面的 WebSocket 换成连进程内假网关的替身（`gateway-app.tsx` 先引它）：无头测试连不了真网关，整个应用要跑在网关后端上时用。
- * 假网关怎么设由 `open` 的 `host.params` 给：`docs`（文库里的文档）、`imageHost`、`githubToken`、`noImageHostOps`、`uploadFails`、`uploadDelay`（同 fake-gateway 的 state）。
+ * 假网关怎么设由 `open` 的 `host.params` 给：`docs`（文库里的文档）、`imageHost`、`githubToken`、`noImageHostOps`、`uploadFails`、`uploadDelay`、`readOnly`、`lockedLater`（同 fake-gateway 的 state）。
  */
 import { host } from "nsh";
 import { fakeGateway } from "./fake-gateway";
 
-const params = host.params as unknown as { docs?: Record<string, string>; imageHost?: unknown; githubToken?: string; noImageHostOps?: boolean; uploadFails?: string; uploadDelay?: number };
+const params = host.params as unknown as { docs?: Record<string, string>; imageHost?: unknown; githubToken?: string; noImageHostOps?: boolean; uploadFails?: string; uploadDelay?: number; readOnly?: string[]; lockedLater?: string[] };
 const gw = fakeGateway(params.docs ?? {});
 Object.assign(gw.state, {
   imageHost: params.imageHost ?? null,
@@ -13,6 +13,8 @@ Object.assign(gw.state, {
   uploadFails: params.uploadFails ?? null,
   uploadDelay: params.uploadDelay ?? 0,
   githubToken: params.githubToken ?? null,
+  readOnly: params.readOnly ?? [],
+  lockedLater: params.lockedLater ?? [],
 });
 
 class FakeWebSocket {

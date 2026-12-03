@@ -23,3 +23,14 @@ export function Notice(props: { message: string; testID?: string; tone?: "warn" 
     </View>
   );
 }
+
+/** 开着的文档没有写权限时的提示：编辑页和独立窗口共用。 */
+export function ReadOnlyNotice() {
+  return (
+    <Notice
+      testID="read-only-notice"
+      tone="info"
+      message={t("这是只读文件（文件或所在文件夹没有写权限），只能查看，改动不会保存。", "This file is read-only (it or its folder has no write permission). You can view it, but changes are not saved.")}
+    />
+  );
+}
