@@ -124,7 +124,7 @@ md/
 - **Each JS call has a 2000 ms budget.** nsh interrupts calls that exceed it with `a call into JS exceeded its budget of 2000 ms`. Measure expensive work such as full-document parsing and serialization, and split large documents into chunks.
 - **Branch on platform only in `src/platform/index.ts`.** Only that file reads nsh's `platform.name`. `features/` and `ui/` call its exported functions.
 - **Access persistence only through `src/store/`.** Keep direct access to `Storage` and IndexedDB and the storage key definitions inside the store.
-- **Use tokens for styles.** Avoid hex colors, palette classes, and `dark:` in components. Light and dark values come from `theme.json` (see `DESIGN.md`). The global requirements for `@pkgs/theme`, `@pkgs/us-icons`, and prism-ui apply to company repositories. See `EXECUTION.md` §0 for this repository's exceptions.
+- **Use tokens for styles.** Avoid hex colors, palette classes, and `dark:` in components. Light and dark values come from `theme.json` (see `DESIGN.md`). See `EXECUTION.md` §0 for this repository's exceptions.
 - **Reference implementation.** `blog/editor-app/` in the public repository github.com/Joy-jinyu/joy-jinyu.github.io is a deployed app by the same author on the same nsh version. Refer to its UI components, web host bridge, and tests, and reuse only relevant pieces.
 - See `CONTRIBUTING.md` for detailed conventions.
 
