@@ -58,7 +58,10 @@ dev-landing: build-web ## 本机预览落地页：http://127.0.0.1:8813/lp/
 	python3 -m http.server 8813 --bind 127.0.0.1 --directory dist/web/Pairdown
 
 build-mac: config ## 打包到 dist/macos/Pairdown.app
-	$(NSH) package $(ENTRY) --target macos -o dist/macos
+	@if [ "$(NSH_PACKAGE_METADATA_CACHE)" = 1 ]; then \
+		NSH_REAL_CARGO="$$(command -v cargo)" PATH="$(CURDIR)/scripts/nsh-cargo-cache:$$PATH" \
+			$(NSH) package $(ENTRY) --target macos -o dist/macos; \
+	else $(NSH) package $(ENTRY) --target macos -o dist/macos; fi
 	cp assets/vendor/lucide/LICENSE dist/macos/LICENSE-LUCIDE
 
 deploy-web: build-web publish-web ## 打包并发布到 Cloudflare（要先 npx wrangler login 和配好部署配置）

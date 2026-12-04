@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+
+const { spawnSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
+const { existsSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } = require("node:fs");
+const { homedir } = require("node:os");
+const { dirname, join, resolve } = require("node:path");
+
+const args = process.argv.slice(2);
+const cargo = process.env.NSH_REAL_CARGO;
+const nshHome = join(homedir(), ".nsh");
+const emptyMetadata = '{"packages":[],"resolve":{"nodes":[]}}';
+
+function runCargo(stdout) {
+  const result = spawnSync(cargo, args, {
+    stdio: ["inherit", stdout, "inherit"],
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  if (result.error) console.error(result.error.message);
+  if (result.status !== 0) process.exit(result.status ?? 1);
+  return result.stdout;
+}
+
+const [subcommand, formatFlag, format, manifestFlag, manifest, targetFlag, target] = args;
+const isPackagingMetadata = args.length === 7 && subcommand === "metadata"
+  && formatFlag === "--format-version" && format === "1"
+  && manifestFlag === "--manifest-path" && targetFlag === "--filter-platform"
+  && target === "aarch64-apple-darwin" && manifest.endsWith("/Cargo.toml")
+  && dirname(dirname(manifest)) === join(nshHome, "builds");
+
+if (!isPackagingMetadata) {
+  runCargo("inherit");
+  process.exit(0);
+}
+
+const workspace = dirname(manifest);
+const record = join(workspace, ".pairdown-package-metadata");
+const allowed = new Set();
+
+function fingerprint() {
+  try {
+    if (existsSync(join(workspace, "app-crates"))) return;
+    for (const base of [process.cwd(), workspace, dirname(workspace), nshHome, homedir()]) {
+      if (["config", "config.toml"].some((name) => existsSync(join(base, ".cargo", name)))) return;
+    }
+    if ((process.env.CARGO_HOME && resolve(process.env.CARGO_HOME) !== join(homedir(), ".cargo"))
+      || process.env.NSH_HOME
+      || Object.keys(process.env).some((name) => /^CARGO_(REGISTRIES|SOURCE|REGISTRY|PATCH)_/.test(name))) return;
+
+    const lock = readFileSync("nsh.lock");
+    const { packages } = JSON.parse(lock);
+    if (packages.length !== 2 || !packages.every(({ name, source, version, dir }) =>
+      ["nsh-icon", "nsh-icon-lucide"].includes(name) && source === "crates.io"
+      && /^\d+\.\d+\.\d+$/.test(version) && dir === `${name}/${version}`)) return;
+
+    const files = [manifest, join(workspace, "Cargo.lock")];
+    allowed.clear();
+    for (const entry of readdirSync(workspace).sort()) {
+      const file = join(workspace, entry, "Cargo.toml");
+      if (existsSync(file)) files.push(file);
+    }
+    for (const { dir } of packages) files.push(join(nshHome, "nshms", dir, "Cargo.toml"));
+    const hash = createHash("sha256").update(JSON.stringify(args)).update(lock).update(readFileSync(__filename));
+    for (const file of files) {
+      const canonical = realpathSync(file);
+      if (canonical !== file) return;
+      allowed.add(canonical);
+      hash.update(file).update("\0").update(readFileSync(file)).update("\0");
+    }
+    const version = spawnSync(cargo, ["--version", "--verbose"], { encoding: "utf8" });
+    if (version.status !== 0 || !version.stdout) return;
+    return hash.update(version.stdout).digest("hex");
+  } catch {
+    return;
+  }
+}
+
+const before = fingerprint();
+if (before) {
+  try {
+    if (readFileSync(record, "utf8") === before) {
+      process.stdout.write(emptyMetadata);
+      process.exit(0);
+    }
+  } catch {
+    // 缓存文件可能尚未生成或不可读取。
+  }
+}
+
+const output = runCargo("pipe");
+process.stdout.write(output);
+
+try {
+  const after = fingerprint();
+  const { packages, resolve: graph } = JSON.parse(output);
+  // 只缓存已确认没有打包声明的依赖图；其他项目继续读取 Cargo 的完整结果。
+  if (after && Array.isArray(graph?.nodes) && packages.length > 0 && packages.every((pkg) =>
+    !Object.hasOwn(pkg.metadata ?? {}, "nsh") &&
+    (pkg.source?.startsWith("registry+") || pkg.source?.startsWith("git+")
+      || (pkg.source === null && allowed.has(resolve(pkg.manifest_path)))))) {
+    const pending = `${record}.${process.pid}`;
+    writeFileSync(pending, after);
+    renameSync(pending, record);
+  }
+} catch {
+  // 缓存无法更新时，Cargo 的真实结果已交给 nsh。
+}

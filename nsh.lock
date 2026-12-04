@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "nsh-icon",
+      "version": "0.2.3",
+      "source": "crates.io",
+      "checksum": "sha256-b2ea0543fbd7d2650c7c9cc26afc0c964bab2a80f3e4f70803d248d6da82906b",
+      "dir": "nsh-icon/0.2.3",
+      "module": "nsh-icon"
+    },
+    {
+      "name": "nsh-icon-lucide",
+      "version": "0.2.3",
+      "source": "crates.io",
+      "checksum": "sha256-4cb53be8cf3bfa9672db4b4bdbd9ee7b79f7e48e859c3f55bbfa0b86e198cfb1",
+      "dir": "nsh-icon-lucide/0.2.3",
+      "module": "nsh-icon-lucide/native",
+      "exports": {
+        "nsh-icon-lucide": "tsx/index.ts"
+      },
+      "dependencies": [
+        "nsh-icon"
+      ]
+    }
+  ]
+}

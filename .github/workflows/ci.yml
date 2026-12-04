@@ -11,14 +11,11 @@ concurrency:
   group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
-env:
-  NSH_VERSION: nightly
-
 jobs:
   verify:
     name: 类型检查和测试
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,17 +23,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: 安装 nsh
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/nsh" component add web
+      - uses: ./.github/actions/nsh-build
+        with:
+          target: verify
       - run: make verify
 
   e2e:
     name: Web 打包和 Chromium E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       PAIRDOWN_SITE: http://127.0.0.1:8813
       PAIRDOWN_GITHUB_CLIENT_ID: pairdownci
@@ -48,11 +43,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - name: 安装 nsh
-        run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/nsh" component add web
+      - uses: ./.github/actions/nsh-build
+        with:
+          target: web
       - run: make build-web
       - uses: actions/setup-python@v5
         with:
