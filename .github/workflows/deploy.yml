@@ -35,7 +35,7 @@ jobs:
         env:
           NSH_VERSION: nightly
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
+          curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/nsh" component add web
       # 网关、Worker 的测试直接跑 .mts，要 Node ≥ 23.6

@@ -74,13 +74,13 @@ test("coming back to the window after another app changed the file loads it, or 
   disk.put("Alpha.md", "# Alpha\n\nfrom another app\n");
   await refocus(app);
   await app.waitFor("text:from another app");
-  await app.waitFor("text:文库里的文件被别的程序改了，已载入最新的内容。");
+  await app.waitFor("text:这个文件被别的程序改了，已载入最新的内容。");
   await app.press("text:from another app");
   await app.keyboard.press("end");
   await app.type("label:正文", " mine");
   disk.put("Alpha.md", "# Alpha\n\nchanged again\n");
   await refocus(app);
-  await app.waitFor("text:文库里的文件被别的程序改了，和这里没存的修改冲突。选一边保留，另一边会存进版本历史。");
+  await app.waitFor("text:这个文件被别的程序改了，和这里没存的修改冲突。选一边保留，另一边会存进版本历史。");
   expect(disk.library()["Alpha.md"]).toBe("# Alpha\n\nchanged again\n");
   await app.press("id:take-theirs");
   await app.waitFor("text:changed again");
@@ -177,7 +177,7 @@ test("a file deleted by another app while open offers to keep the text as a new 
   await app.waitFor("text:first doc");
   disk.files.delete(`${LIBRARY}/Alpha.md`);
   await refocus(app);
-  await app.waitFor("text:文库里的这个文件被别的程序删除或挪走了。这里的内容还在：存成一篇新文档留下它，或者放弃。");
+  await app.waitFor("text:这个文件被别的程序删除或挪走了。这里的内容还在：存成一篇新文档留下它，或者放弃。");
   await app.press("id:save-as-new");
   await app.waitUntil(() => Object.values(disk.library()).includes(ALPHA), { timeout: 3000 });
   expect(disk.library()).toEqual({ "Alpha.md": ALPHA });
@@ -446,19 +446,69 @@ test("a file too large to save back is listed as such and does not open", async 
   expect(app.shows("text:first doc")).toBe(true);
 });
 
-test("a dropped file from the library opens in place; one from elsewhere is copied in, or explained when the app may not read it", async () => {
-  const disk = memoryFs({ "Alpha.md": ALPHA, "sub/Beta.md": BETA, [`${HOME}/Downloads/Note.md`]: "# Note\n\nfrom downloads\n" });
+test("a dropped file from the library opens in place; a Markdown file elsewhere in the home folder is edited in place without joining the library; other files are copied in or explained", async () => {
+  const outside = `${HOME}/Elsewhere/Note.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, "sub/Beta.md": BETA, [outside]: "# Note\n\nfrom elsewhere\n", [`${HOME}/Downloads/plain.txt`]: "plain words\n" });
   const app = await openMac(disk, { [LAST_OPENED_KEY]: "Alpha.md" });
   await app.waitFor("text:first doc");
-  await app.dropFiles("label:正文", [`file://${LIBRARY}/sub/Beta.md`]);
+  // 访达不分大小写：换了大小写交来的文库文件照样认成文库里的那一篇
+  await app.dropFiles("label:正文", [`file://${HOME}/documents/pairdown/sub/Beta.md`]);
   await app.waitFor("text:second doc");
-  await app.dropFiles("label:正文", [`file://${HOME}/Downloads/Note.md`]);
-  await app.waitFor("text:from downloads");
-  expect(disk.library()["Note.md"]).toBe("# Note\n\nfrom downloads\n");
-  expect(app.shows("text:「Note」不在文库（~/Documents/Pairdown）里，应用改不了原文件，已导入一份副本到文库。")).toBe(true);
+  expect(app.shows("text:在文库外")).toBe(false);
+  await app.dropFiles("label:正文", [`file://${outside}`]);
+  await app.waitFor("text:from elsewhere");
+  await app.waitFor("text:「Note」在文库外：改动直接存回原文件，不出现在文库列表里，也不同步。");
+  await app.press("text:from elsewhere");
+  await app.keyboard.press("end");
+  await app.type("label:正文", "!");
+  await app.waitUntil(() => disk.files.get(outside) === "# Note\n\nfrom elsewhere!\n", { timeout: 3000 });
+  expect(Object.keys(disk.library()).sort()).toEqual(["Alpha.md", "sub/Beta.md"]);
+  expect([...disk.files.keys()].filter((p) => p.startsWith(`${HOME}/Elsewhere/`))).toEqual([outside]);
+  expect(Object.values(app.storage()).some((v) => v === outside)).toBe(false);
+  await showDocuments(app);
+  expect(app.shows(`id:doc-${outside}`)).toBe(false);
+  expect(app.shows("id:doc-Alpha.md")).toBe(true);
+  await app.dropFiles("label:正文", [`file://${HOME}/Downloads/plain.txt`]);
+  await app.waitFor("text:plain words");
+  expect(disk.library()["plain.md"]).toBe("plain words\n");
+  expect(app.shows("text:「plain」不是 .md 文件，应用只原地编辑 Markdown 文件，已导入一份副本到文库。")).toBe(true);
   await app.dropFiles("label:正文", ["file:///Volumes/Stick/Elsewhere.md"]);
-  await app.waitFor("text:「Elsewhere」不在文库（~/Documents/Pairdown）里，应用没有权限读它。把它挪进文库文件夹，或者用「打开文件」选它导入一份。");
-  expect(Object.keys(disk.library()).sort()).toEqual(["Alpha.md", "Note.md", "sub/Beta.md"]);
+  await app.waitFor("text:「Elsewhere」不在用户文件夹里，应用没有权限读它。把它挪进用户文件夹，或者用「打开文件」选它导入一份。");
+  expect(Object.keys(disk.library()).sort()).toEqual(["Alpha.md", "plain.md", "sub/Beta.md"]);
+});
+
+test("a file outside the library reloads when another app changes it, and shows and stores images in the assets folder next to it", async () => {
+  const outside = `${HOME}/.notes/Pic.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: `# Pic\n\n![](assets/${RED_NAME})\n\nafter\n`, [`${HOME}/.notes/assets/${RED_NAME}`]: RED_PNG });
+  const app = await openMac(disk, { [LAST_OPENED_KEY]: "Alpha.md" });
+  await app.waitFor("text:first doc");
+  await app.dropFiles("label:正文", [`file://${outside}`]);
+  await app.waitFor("id:image");
+  disk.files.set(outside, `# Pic\n\n![](assets/${RED_NAME})\n\nchanged by another app\n`);
+  await refocus(app);
+  await app.waitFor("text:changed by another app");
+  await app.waitFor("text:这个文件被别的程序改了，已载入最新的内容。");
+  await app.press("text:changed by another app");
+  await app.keyboard.press("end");
+  await app.paste("label:正文", { files: ["assets/icon/icon.png"] });
+  await app.waitUntil(() => /changed by another app!\[\]\(assets\/[0-9a-f]{16}\.png\)/.test(String(disk.files.get(outside))), { timeout: 3000 });
+  const stored = /assets\/[0-9a-f]{16}\.png/.exec(String(disk.files.get(outside)))?.[0];
+  expect(disk.files.has(`${HOME}/.notes/${stored}`)).toBe(true);
+  expect(Object.keys(disk.library())).toEqual(["Alpha.md"]);
+});
+
+test("a read-only file outside the library opens read-only and is never written", async () => {
+  const outside = `${HOME}/Elsewhere/Locked.md`;
+  const disk = memoryFs({ "Alpha.md": ALPHA, [outside]: "# Locked\n\nhands off\n" });
+  disk.chmod(outside, 0o444);
+  const app = await openMac(disk, { [LAST_OPENED_KEY]: "Alpha.md" });
+  await app.waitFor("text:first doc");
+  await app.dropFiles("label:正文", [`file://${outside}`]);
+  await app.waitFor("id:read-only-notice");
+  await expect(app.type("label:正文", "typed")).rejects.toThrow("not editable");
+  await app.wait(1200);
+  expect(disk.files.get(outside)).toBe("# Locked\n\nhands off\n");
+  expect(app.shows("text:没能保存")).toBe(false);
 });
 
 test("document paths that could leave the library or touch hidden files are refused", () => {

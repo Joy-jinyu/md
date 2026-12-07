@@ -124,7 +124,7 @@ export function elsewhereWords(inWindow = false): { changed: string; deleted: st
   if (inWindow) return { changed: t("这篇在本应用的另一个窗口里改过", "This document was edited in another Pairdown window"), deleted: elsewhereWords().deleted };
   return chosen().kind === "local"
     ? { changed: t("这篇在另一个标签页里改过", "This document was edited in another tab"), deleted: t("这篇已经在另一个标签页里删除了", "This document was deleted in another tab") }
-    : { changed: t("文库里的文件被别的程序改了", "The library file was edited by another app"), deleted: t("文库里的这个文件被别的程序删除或挪走了", "The library file was deleted or moved by another app") };
+    : { changed: t("这个文件被别的程序改了", "The file was edited by another app"), deleted: t("这个文件被别的程序删除或挪走了", "The file was deleted or moved by another app") };
 }
 
 /** 独立窗口每篇最后写成的版本：主窗口比对到的正是它时，说「另一个窗口」而不是「别的程序」。 */

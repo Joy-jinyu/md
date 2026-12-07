@@ -2,11 +2,12 @@
 import { log } from "../log";
 import { t } from "../i18n";
 import { signal, Storage } from "nsh";
-import { cleanFileStem, dirOf } from "../doc/file-name";
+import { DOC_EXT } from "../doc/doc-ext";
+import { cleanFileStem, dirOf, stemOf } from "../doc/file-name";
 import { markdownTitle } from "../doc/title";
 import { backendTag, documentStore, missedGatewayLibrary, moveStoredDocument, pinBackend, releaseKeys } from "./backend";
 import { renameTracked } from "./document";
-import { type DocMeta, NameTaken, type ReadResult } from "./document-store";
+import { type DocMeta, isOutsideId, NameTaken, type ReadResult } from "./document-store";
 import { scopedKey } from "./kv";
 import { buryRecord, moveSyncRecord } from "./sync-store";
 
@@ -110,13 +111,15 @@ export async function startLibrary(): Promise<string> {
  */
 export function markOpened(id: string) {
   current.set(id);
-  openName = docs().find((d) => d.id === id)?.name ?? "";
-  if (missedGatewayLibrary() !== null) return;
+  openName = docs().find((d) => d.id === id)?.name ?? (isOutsideId(id) ? stemOf(id, DOC_EXT) : "");
+  // 文库外的文档不记：下次启动回到之前开着的文库文档
+  if (missedGatewayLibrary() !== null || isOutsideId(id)) return;
   Storage.setItem(lastOpenedKey(), id).catch((e: unknown) => log.warn("last opened document not saved", e));
 }
 
-/** 一篇的说明变了（刚写过、改过名）：换掉列表里那一项。 */
+/** 一篇的说明变了（刚写过、改过名）：换掉列表里那一项。文库外的文档不进列表（不在侧栏、不同步）。 */
 export function noteMeta(meta: DocMeta) {
+  if (isOutsideId(meta.id)) return;
   const list = docs();
   setDocs(list.some((d) => d.id === meta.id) ? list.map((d) => (d.id === meta.id ? meta : d)) : [...list, meta]);
 }

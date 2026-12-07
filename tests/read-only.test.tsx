@@ -17,7 +17,8 @@ test("a read-only file opens with a notice and cannot be edited, in rich text or
   const app = await openOnGateway(["skills/ro.md"]);
   await app.waitFor("id:read-only-notice");
   expect(says(app, "这是只读文件")).toBe(true);
-  await app.type("label:正文", "typed");
+  // nsh 2026-12-07 nightly 起，测试驱动直接拒绝往不能编辑的输入框里打字
+  await expect(app.type("label:正文", "typed")).rejects.toThrow("not editable");
   await app.wait(1200);
   expect(says(app, "typed")).toBe(false);
   expect(says(app, "没能保存")).toBe(false);
@@ -44,7 +45,7 @@ test("a file that turns read-only after opening switches to read-only on save, k
   await app.waitFor("id:read-only-notice");
   await app.waitUntil(() => says(app, "存进了版本历史"));
   expect(says(app, "typed")).toBe(true);
-  await app.type("label:正文", "more");
+  await expect(app.type("label:正文", "more")).rejects.toThrow("not editable");
   await app.wait(1200);
   expect(says(app, "more")).toBe(false);
   expect(says(app, "typed")).toBe(true);

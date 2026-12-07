@@ -11,7 +11,7 @@ import { DOC_EXT } from "../../doc/doc-ext";
 import { headOf } from "../../doc/excerpt";
 import { cleanFileStem, dirOf, stemOf as stemWith } from "../../doc/file-name";
 import { ASSET_DIR } from "../../../gateway/src/protocol";
-import { type DocMeta, type DocProblem, type DocumentStore, NameTaken, type ReadResult, type WriteResult } from "../../store/document-store";
+import { type DocMeta, type DocProblem, type DocumentStore, isOutsideId, NameTaken, ReadOnlyFile, type ReadResult, type WriteResult } from "../../store/document-store";
 import { AssetRejected, assetName, assetPathFromSrc, assetSrc, checkImage, mimeOf, sniffImage } from "../../store/image-file";
 
 /** 给人看的文库位置。 */
@@ -25,12 +25,17 @@ const MAX_DEPTH = 6;
 type Fs = typeof import("fs/promises");
 const fsModule = (): Promise<Fs> => import("fs/promises");
 
-let rootPath: string | null = null;
+let home: string | null = null;
 
-/** 文库的绝对路径。用户目录要 `capabilities.homeDir`。 */
+/** 用户目录，要 `capabilities.homeDir`。 */
+async function homeDir(): Promise<string> {
+  home ??= (await import("os")).homedir();
+  return home;
+}
+
+/** 文库的绝对路径。 */
 export async function libraryRoot(): Promise<string> {
-  rootPath ??= `${(await import("os")).homedir()}/Documents/Pairdown`;
-  return rootPath;
+  return `${await homeDir()}/Documents/Pairdown`;
 }
 
 const codeOf = (e: unknown) => (typeof e === "object" && e !== null ? (e as { code?: unknown }).code : undefined);
@@ -42,6 +47,27 @@ const TEMP_FILE = /^\.pairdown-[0-9a-f-]+\.tmp$/;
 export function checkId(id: string): void {
   const bad = !validLibraryPath(id) || !DOC_EXT.test(id);
   if (bad) throw new Error(t(`文档路径不对：${id}`, `Invalid document path: ${id}`));
+}
+
+/**
+ * 文库外文档（id 是绝对路径）合不合规：在用户目录下、不含 `..`、`.` 和空段、以 .md / .markdown 结尾。不合规抛错。
+ * 点开头的文件夹可以（如 `~/.claude/CLAUDE.md`）：这些文件是用户自己从访达交来的，nsh.json 的 `capabilities.fs` 也只给到用户目录。
+ */
+async function checkOutsidePath(path: string): Promise<void> {
+  const prefix = `${await homeDir()}/`;
+  const rest = path.startsWith(prefix) ? path.slice(prefix.length) : "";
+  const bad = !rest || path.includes("\\") || path.includes("\u0000") || rest.split("/").some((part) => part === "" || part === "." || part === "..") || !DOC_EXT.test(path);
+  if (bad) throw new Error(t(`文档路径不对：${path}`, `Invalid document path: ${path}`));
+}
+
+/** 一篇文档在磁盘上的绝对路径：文库里的按相对路径接在文库后面，文库外的就是 id 本身。都先校验。 */
+async function docPath(id: string): Promise<string> {
+  if (isOutsideId(id)) {
+    await checkOutsidePath(id);
+    return id;
+  }
+  checkId(id);
+  return `${await libraryRoot()}/${id}`;
 }
 
 /** 文库内路径校验在文件、文件夹和系统菜单之间共用。 */
@@ -57,8 +83,8 @@ function checkFolder(path: string) {
 }
 
 export async function macLibraryPath(id: string, folder = false): Promise<string> {
-  if (folder) checkFolder(id);
-  else checkId(id);
+  if (!folder) return docPath(id);
+  checkFolder(id);
   const root = await libraryRoot();
   return id ? `${root}/${id}` : root;
 }
@@ -114,6 +140,23 @@ const S_IFMT = 0o170000;
 const isDir = (mode: number) => (mode & S_IFMT) === 0o040000;
 const isFile = (mode: number) => (mode & S_IFMT) === 0o100000;
 const isLink = (mode: number) => (mode & S_IFMT) === 0o120000;
+/** stat 的 mode 里属主的写权限位（POSIX S_IWUSR）。 */
+const OWNER_WRITE = 0o200;
+
+/**
+ * 文库外的文件直接写进原文件，不走临时文件 + 改名：改名会把符号链接换成普通文件、丢掉权限、硬链接和访达标签，
+ * 只读文件也会被盖掉（改名只要文件夹可写）。代价是写到一半断电可能留下半个文件。没有写权限抛 ReadOnlyFile。
+ */
+async function writeInPlace(fs: Fs, path: string, text: string) {
+  checkWriteSize(text);
+  try {
+    await fs.writeFile(path, text);
+  } catch (e) {
+    const code = codeOf(e);
+    if (code === "EACCES" || code === "EPERM" || code === "EROFS") throw new ReadOnlyFile(t(`「${baseOf(path)}」是只读文件（或在只读文件夹里），改动存不进去`, `“${baseOf(path)}” is read-only (or in a read-only folder), so changes cannot be saved`));
+    throw e;
+  }
+}
 
 type UnavailableLink = { path: string; reason: "outside" | "missing" | "unavailable" };
 type FolderListing = { paths: string[]; unavailableLinks: UnavailableLink[] };
@@ -197,10 +240,8 @@ async function describe(fs: Fs, root: string, id: string): Promise<DocMeta | nul
   }
 }
 
-/** 读一篇的原文；没有是 null。太大、不是 UTF-8 抛给人看的错。 */
-async function readText(fs: Fs, root: string, id: string): Promise<string | null> {
-  checkId(id);
-  const path = `${root}/${id}`;
+/** 读一篇的原文（`path` 已经过 `docPath` 校验）；没有是 null。太大、不是 UTF-8 抛给人看的错。 */
+async function readText(fs: Fs, path: string, id: string): Promise<string | null> {
   if (!(await fs.exists(path))) return null;
   try {
     if ((await fs.stat(path)).size > MAX_FILE_BYTES) throw new Error(t(`「${id}」超过 8 MB，应用存不回去，所以不打开`, `“${id}” exceeds 8 MB. Pairdown cannot save it back, so it was not opened.`));
@@ -217,8 +258,12 @@ async function readText(fs: Fs, root: string, id: string): Promise<string | null
  * 先写同目录下的临时文件（点开头，列表里看不见），再改名盖过去；中途失败删掉临时文件。
  * `before`：改名前最后再查一次（新建时查目标还空着）。nsh 的 fs 没有独占创建（`wx`）和硬链接，只能把查和改名挨得尽量近。
  */
-async function writeAtomic(fs: Fs, path: string, data: string | Uint8Array, before?: () => Promise<void>) {
+function checkWriteSize(data: string | Uint8Array) {
   if ((typeof data === "string" ? bytesOf(data) : data.length) > MAX_FILE_BYTES) throw new Error(t("这篇超过 8 MB，应用一次写不进去。拆成几篇再存", "This document exceeds 8 MB. Split it into smaller documents to save it."));
+}
+
+async function writeAtomic(fs: Fs, path: string, data: string | Uint8Array, before?: () => Promise<void>) {
+  checkWriteSize(data);
   const temp = `${dirOf(path)}.pairdown-${crypto.randomUUID()}.tmp`;
   try {
     await fs.writeFile(temp, data);
@@ -230,8 +275,8 @@ async function writeAtomic(fs: Fs, path: string, data: string | Uint8Array, befo
   }
 }
 
-async function written(fs: Fs, root: string, id: string, text: string): Promise<DocMeta> {
-  const stat = await fs.stat(`${root}/${id}`);
+async function written(fs: Fs, path: string, id: string, text: string): Promise<DocMeta> {
+  const stat = await fs.stat(path);
   return { ...metaOf(id, stat.size, stat.mtimeMs, hashOf(text)), head: headOf(text) };
 }
 
@@ -309,7 +354,7 @@ async function createMacLibraryDocument(name: string, text: string, folder = "",
     const free = () => freeTarget(fs, root, id);
     await free();
     await writeAtomic(fs, `${root}/${id}`, text, free);
-    return written(fs, root, id, text);
+    return written(fs, `${root}/${id}`, id, text);
   });
 }
 
@@ -332,19 +377,23 @@ export function createFileStore(): DocumentStore {
       return listLibrary(fs, root);
     },
     async read(id): Promise<ReadResult | null> {
-      const { fs, root } = await ready();
-      const text = await readText(fs, root, id);
-      return text === null ? null : { text, version: hashOf(text) };
+      const [{ fs }, path] = await Promise.all([ready(), docPath(id)]);
+      const text = await readText(fs, path, id);
+      if (text === null) return null;
+      // 文库外的文件没有属主写权限（只读、访达里锁定）：只给看，不去写
+      const readOnly = isOutsideId(id) && ((await fs.stat(path)).mode & OWNER_WRITE) === 0;
+      return readOnly ? { text, version: hashOf(text), readOnly } : { text, version: hashOf(text) };
     },
     async write(id, text, baseVersion): Promise<WriteResult> {
-      const { fs, root } = await ready();
-      return serializeWrite(`${root}/${id}`, async () => {
-        const now = await readText(fs, root, id);
+      const [{ fs }, path] = await Promise.all([ready(), docPath(id)]);
+      return serializeWrite(path, async () => {
+        const now = await readText(fs, path, id);
         if (now === null) return { ok: false, version: "" };
         const version = hashOf(now);
         if (version !== baseVersion) return { ok: false, version };
-        await writeAtomic(fs, `${root}/${id}`, text);
-        return { ok: true, meta: await written(fs, root, id, text) };
+        if (isOutsideId(id)) await writeInPlace(fs, path, text);
+        else await writeAtomic(fs, path, text);
+        return { ok: true, meta: await written(fs, path, id, text) };
       });
     },
     create: createMacLibraryDocument,
@@ -370,10 +419,10 @@ export function createFileStore(): DocumentStore {
       if (await fs.exists(`${root}/${id}`)) await fs.unlink(`${root}/${id}`);
     },
     async putAsset(docId, bytes) {
-      checkId(docId);
+      const doc = await docPath(docId);
       const name = assetName(bytes, checkImage(bytes, MAX_FILE_BYTES));
-      const { fs, root } = await ready();
-      const dir = `${root}/${dirOf(docId)}${ASSET_DIR}`;
+      const { fs } = await ready();
+      const dir = `${dirOf(doc)}${ASSET_DIR}`;
       const path = `${dir}/${name}`;
       if (!(await fs.exists(path))) {
         await fs.mkdir(dir, { recursive: true });
@@ -383,14 +432,16 @@ export function createFileStore(): DocumentStore {
     },
     /**
      * nsh 0.6.0 的 fs 没有 realpath，解不了符号链接：assets/ 里的符号链接指向文库外时，能不能读到全靠 nsh.json 的 `capabilities.fs`
-     * （只给文库和「下载」）。读到的字节照样按文件头认，不是图片就不显示。
+     * （给到用户目录）。读到的字节照样按文件头认，不是图片就不显示。
+     * 文库外的文档只认它自己所在文件夹里（及子文件夹）的 assets/，`..` 不出这个文件夹。
      */
     async getAsset(docId, src) {
-      checkId(docId);
-      const rel = assetPathFromSrc(docId, src);
+      const doc = await docPath(docId);
+      const outside = isOutsideId(docId);
+      const rel = assetPathFromSrc(outside ? baseOf(docId) : docId, src);
       if (!rel) return null;
       const { fs, root } = await ready();
-      const path = `${root}/${rel}`;
+      const path = outside ? dirOf(doc) + rel : `${root}/${rel}`;
       if (!(await fs.exists(path))) return null;
       if ((await fs.stat(path)).size > MAX_FILE_BYTES) throw new Error(t(`图片「${rel}」超过 8 MB，不显示`, `“${rel}” exceeds the 8 MB image limit`));
       const raw = await fs.readFile(path);
@@ -401,31 +452,54 @@ export function createFileStore(): DocumentStore {
   };
 }
 
-/** 系统交来的文件（打开方式、拖进窗口）：在文库里就给出它的 id；不在就试着读出内容（应用只能读文库和「下载」，别处读不了是 null）。 */
-export async function locateFile(path: string): Promise<{ kind: "library"; id: string } | { kind: "outside"; name: string; text: string | null }> {
+/** 系统交来的文件在哪、能怎么开（`locateFile`）。 */
+export type LocatedFile =
+  /** 文库里的一篇。 */
+  | { kind: "library"; id: string }
+  /** 用户目录下文库外的 Markdown 文件：id 是绝对路径，原地编辑。 */
+  | { kind: "outside"; id: string }
+  /** 读得到但不能原地编辑（不是 .md / .markdown）：导入一份副本。 */
+  | { kind: "copy"; name: string; text: string }
+  /** 读不到（不在用户目录里，nsh.json 的 `capabilities.fs` 只给到用户目录）。 */
+  | { kind: "unreadable"; name: string };
+
+/** 系统交来的文件（打开方式、拖进窗口）：先在这里读一遍，读不了、太大、不是 UTF-8 都在换掉当前文档之前说清楚。 */
+export async function locateFile(path: string): Promise<LocatedFile> {
   const root = await libraryRoot();
-  if (path.startsWith(`${root}/`)) {
-    const id = path.slice(root.length + 1);
+  // 访达默认不分大小写，同一个文件可能换了大小写或 Unicode 写法交来；经符号链接文件夹交来的认不出（nsh 没有 realpath）
+  const fold = (p: string) => p.normalize("NFC").toLowerCase();
+  if (fold(path).startsWith(fold(`${root}/`))) {
+    const id = path.normalize("NFC").slice(root.normalize("NFC").length + 1);
     checkId(id);
     return { kind: "library", id };
   }
   const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.(md|markdown|mdown|txt)$/i, "") || "未命名";
+  const fs = await fsModule();
+  // 读不到多半是 ERR_ACCESS_DENIED：不在用户目录里（如 /Volumes 下的移动硬盘）
+  const unreadable = (e: unknown): LocatedFile => {
+    log.warn("opened file unreadable", e);
+    return { kind: "unreadable", name };
+  };
+  let size: number;
+  try {
+    size = (await fs.stat(path)).size;
+  } catch (e) {
+    return unreadable(e);
+  }
+  if (size > MAX_FILE_BYTES) throw new Error(t(`「${name}」超过 8 MB，应用存不回去，所以不打开`, `“${name}” exceeds 8 MB. Pairdown cannot save it back, so it was not opened.`));
   let bytes: Uint8Array;
   try {
-    const fs = await fsModule();
-    if ((await fs.stat(path)).size > MAX_FILE_BYTES) return { kind: "outside", name, text: null };
     bytes = await fs.readFile(path);
   } catch (e) {
-    // 多半是 ERR_ACCESS_DENIED：nsh 不因为系统交来了这个文件就给读它的权限（只给文库和「下载」）
-    log.warn("opened file unreadable", e);
-    return { kind: "outside", name, text: null };
+    return unreadable(e);
   }
   const text = decode(bytes);
   if (text === null) throw new Error(t(`「${name}」不是 UTF-8 编码的文本，打不开`, `“${name}” cannot be opened because it is not UTF-8 text`));
-  return { kind: "outside", name, text };
+  const inPlace = await checkOutsidePath(path).then(() => true, () => false);
+  return inPlace ? { kind: "outside", id: path } : { kind: "copy", name, text };
 }
 
-/** 系统交来的一个本地文件（拖进窗口的图片）的字节；应用只能读文库和「下载」，别处抛 ERR_ACCESS_DENIED。超过 8 MiB 不读，抛 AssetRejected。 */
+/** 系统交来的一个本地文件（拖进窗口的图片）的字节；应用只能读用户目录，别处抛 ERR_ACCESS_DENIED。超过 8 MiB 不读，抛 AssetRejected。 */
 export async function readFileBytes(path: string): Promise<Uint8Array> {
   const fs = await fsModule();
   if ((await fs.stat(path)).size > MAX_FILE_BYTES) throw new AssetRejected(t("图片超过 8 MB，先压缩一下再放进来", "Compress the image to 8 MB or less before inserting it"));

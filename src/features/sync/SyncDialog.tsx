@@ -7,6 +7,7 @@ import { effect, Scroll, signal, Text, untracked, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { messageOf } from "../../doc/message";
 import { SIGN_IN_FLOW } from "../../platform";
+import { isOutsideId } from "../../store/document-store";
 import { currentDocId } from "../../store/library";
 import { syncRecordOf } from "../../store/sync-store";
 import { currentAccount } from "../../sync/account";
@@ -169,7 +170,7 @@ function Overview() {
         </If>
         <If when={signedIn()}>
           <Text class="select-text text-xs text-muted-foreground">{last() ? t(`上次同步：${timeLabel(last() as number)}`, `Last synced: ${timeLabel(last() as number)}`) : t("这台设备还没同步过。", "This device has not synced yet.")}</Text>
-          <If when={currentDocId()}>
+          <If when={currentDocId() && !isOutsideId(currentDocId() as string)}>
             <ThisDocument />
           </If>
           <RunResult />

@@ -44,6 +44,8 @@ export function memoryFs(seed: Record<string, Data> = {}) {
   };
   let clock = 1_700_000_000_000;
   const mtimes = new Map<string, number>();
+  /** 改过权限的文件（绝对路径 → 完整 mode）；没改过的是 0o100644。 */
+  const modes = new Map<string, number>();
   const touch = (path: string) => mtimes.set(path, (clock += 1000));
   const isDir = (path: string) => dirs.has(path) || [...files.keys()].some((f) => f.startsWith(`${path}/`));
   const missing = (path: string) => new Error(`ENOENT: no such file: ${path}`);
@@ -65,7 +67,7 @@ export function memoryFs(seed: Record<string, Data> = {}) {
     stat: (link: string): { size: number; mode: number; mtimeMs: number } => {
       const path = follow(link);
       const data = files.get(path);
-      if (data !== undefined) return { size: encode(data).length, mode: S_IFREG, mtimeMs: mtimes.get(path) ?? clock };
+      if (data !== undefined) return { size: encode(data).length, mode: modes.get(path) ?? S_IFREG, mtimeMs: mtimes.get(path) ?? clock };
       if (isDir(path)) return { size: 0, mode: S_IFDIR, mtimeMs: clock };
       throw missing(path);
     },
@@ -105,6 +107,10 @@ export function memoryFs(seed: Record<string, Data> = {}) {
     /** 在文库里建符号链接；相对目标以链接所在目录为准。 */
     link(rel: string, target: string) {
       links.set(`${LIBRARY}/${rel}`, target);
+    },
+    /** 改一个文件的权限位（只影响 stat 给出的 mode，写照样能写）。 */
+    chmod(path: string, perms: number) {
+      modes.set(path, 0o100000 | perms);
     },
     /** 外面改了 / 建了一个文件。 */
     put(rel: string, data: Data) {

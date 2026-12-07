@@ -2,7 +2,7 @@ import { TRASH_COMMAND, trashArguments } from "../../../gateway/src/macos";
 import { t } from "../../i18n";
 import { macLibraryLinkPath, macLibraryPath, macTrashFolderPath } from "./file-store";
 
-/** 在访达里显示文库中的文件或文件夹（在上一级里选中它）。路径先经 macLibraryPath 校验在文库内；`open` 的授权见 nsh.json 的 capabilities.process。 */
+/** 在访达里显示文库中的文件或文件夹（在上一级里选中它）。路径先经 macLibraryPath 校验（文库内，或文库外文档按 checkOutsidePath）；`open` 的授权见 nsh.json 的 capabilities.process。 */
 export async function revealInFinder(id: string, folder = false): Promise<void> {
   await revealPath(await macLibraryPath(id, folder));
 }

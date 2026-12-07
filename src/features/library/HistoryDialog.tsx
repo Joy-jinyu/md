@@ -7,7 +7,7 @@ import { effect, Scroll, signal, Text, untracked, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { messageOf } from "../../doc/message";
 import { type Snapshot, snapshotsOf } from "../../store/history";
-import { allDocs, currentDocId, displayName } from "../../store/library";
+import { allDocs, currentDocId, displayName, openDocName } from "../../store/library";
 import { Button } from "../../ui/button";
 import { returnFocusToEditor } from "../editor/ui-state";
 import { timeLabel } from "./panel-state";
@@ -63,7 +63,9 @@ export function HistoryDialog() {
   const chosen = () => list()?.[picked()] ?? null;
   const name = () => {
     const doc = allDocs().find((d) => d.id === currentDocId());
-    return doc ? displayName(doc) || t("未命名", "Untitled") : "";
+    if (doc) return displayName(doc) || t("未命名", "Untitled");
+    // 文库外的文档不在列表里
+    return openDocName() ? displayName({ title: "", name: openDocName() }) : "";
   };
   const preview = () => {
     const text = chosen()?.text ?? "";

@@ -17,7 +17,8 @@ export const EDITOR_CLASSES: RichEditorClasses = {
   // 宽度由 RichDocument 按 columnOuterWidth() 给（images.ts）
   content: "mx-auto px-8 pb-10 pt-10",
   placeholder: "text-faint",
-  listMarker: "text-muted-foreground",
+  bulletMarker: "text-muted-foreground",
+  orderedMarker: "text-muted-foreground",
   // 上边 13 = 段落的上留白 6 + 让 16 高的框在 30 的行高里居中的 7
   taskCheckbox: "mr-2 mt-[13px] size-4 rounded-[4px] border border-border-strong checked:border-primary",
   taskCheckmark: "text-primary",

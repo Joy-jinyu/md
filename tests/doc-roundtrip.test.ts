@@ -214,7 +214,8 @@ function marksIn(src: string): [string, string[]][] {
   return (para?.content ?? []).map((n) => [n.text ?? n.type, (n.marks ?? []).map((m) => m.type)]);
 }
 
-test("~x~ 读成下标、^x^ 读成上标，~~x~~ 和带空格的 ~x y~ 是删除线，转义的和代码里的不变", () => {
+// 带空格的单波浪线 ~x y~ 不是删除线：nsh 2026-12-04 起不再把单个波浪线读成删除线（#4188，免得 ~100~200 被划线），用户 2026-12-07 定跟上游
+test("~x~ 读成下标、^x^ 读成上标，~~x~~ 是删除线，带空格的 ~x y~ 是普通文字，转义的和代码里的不变", () => {
   expect(marksIn("H~2~O x^2^ ~~d~~ ~a b~\n")).toEqual([
     ["H", []],
     ["2", ["subscript"]],
@@ -222,8 +223,7 @@ test("~x~ 读成下标、^x^ 读成上标，~~x~~ 和带空格的 ~x y~ 是删�
     ["2", ["superscript"]],
     [" ", []],
     ["d", ["strike"]],
-    [" ", []],
-    ["a b", ["strike"]],
+    [" ~a b~", []],
   ]);
   expect(marksIn("\\~x\\~ `^y^`\n")).toEqual([
     ["~x~ ", []],
