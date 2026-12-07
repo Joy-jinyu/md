@@ -265,7 +265,7 @@ export function setMenuBar(menus: AppMenu[]) {
   Menu.setApplicationMenu(menus.map((m) => ({ label: m.label, submenu: m.items.map(toMenuItem) })));
 }
 
-/** 系统交来的文件在哪：文库里的给 id，文库外的给读出的内容（读不了是 null）。 */
+/** 系统交来的文件在哪、能怎么开（`LocatedFile`）。 */
 export const locateOpenedFile = locateFile;
 
 /**

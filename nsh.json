@@ -24,8 +24,8 @@
     "homeDir": true,
     "process": { "execute": ["/usr/bin/open", "/usr/bin/osascript"] },
     "fs": {
-      "read": ["${homeDir}/Downloads", "${homeDir}/Documents/Pairdown"],
-      "write": ["${homeDir}/Downloads", "${homeDir}/Documents/Pairdown"]
+      "read": ["${homeDir}"],
+      "write": ["${homeDir}"]
     },
     "webview": { "hosts": [] },
     "network": {

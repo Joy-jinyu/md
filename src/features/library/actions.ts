@@ -7,7 +7,6 @@ import { type Phrase, t } from "../../i18n";
 import { dirOf } from "../../doc/file-name";
 import { messageOf } from "../../doc/message";
 import { locateOpenedFile } from "../../platform";
-import { storageKind } from "../../store/backend";
 import { closeDocument, discardDocument, flush, holdDocument, latestDocument, replaceDocument, type SaveResult, STALE } from "../../store/document";
 import { addSnapshot } from "../../store/history";
 import { allDocs, createDocument, currentDocId, displayName, mostRecent, moveDocument, openDocName, readDocument, refreshLibrary, removeDocument } from "../../store/library";
@@ -88,8 +87,8 @@ export function createLibraryActions(show: Show) {
   };
 
   /**
-   * 系统交来的文件（macOS 的打开方式、拖进窗口）：在文库里就直接打开它；不在的话应用只能读文库和「下载」，
-   * 读得到就导入一份副本到文库，读不到就说明怎么办（nsh 不因为「用它打开」就给这个文件的读写权限）。
+   * 系统交来的文件（macOS 的打开方式、拖进窗口）：文库里的直接打开；用户目录下文库外的 Markdown 也直接打开、改动存回原文件
+   * （不进文库列表、不同步）；不是 Markdown 的导入一份副本；用户目录外的读不了，说明怎么办。
    */
   const openPath = async (path: string) => {
     const found = await locateOpenedFile(path);
@@ -97,10 +96,13 @@ export function createLibraryActions(show: Show) {
       await refreshLibrary();
       return open(found.id);
     }
-    const k = storageKind();
-    const folder = () => (k.kind === "files" ? k.folder : t("文库", "Library"));
-    if (found.text === null) return say(() => t(`「${found.name}」不在文库（${folder()}）里，应用没有权限读它。把它挪进文库文件夹，或者用「打开文件」选它导入一份。`, `“${found.name}” is outside the library (${folder()}), and Pairdown cannot read it there. Move it into the library folder or use Open File to import a copy.`), "warn");
-    await create(found.text, found.name, () => t(`「${found.name}」不在文库（${folder()}）里，应用改不了原文件，已导入一份副本到文库。`, `“${found.name}” is outside the library (${folder()}). Pairdown imported a copy into the library because it cannot edit the original.`));
+    if (found.kind === "outside") {
+      await open(found.id);
+      if (currentDocId() === found.id) say(() => t(`「${openDocName()}」在文库外：改动直接存回原文件，不出现在文库列表里，也不同步。`, `“${openDocName()}” is outside the library. Edits are saved to the original file, and it is not listed in the library or synced.`), "info");
+      return;
+    }
+    if (found.kind === "unreadable") return say(() => t(`「${found.name}」不在用户文件夹里，应用没有权限读它。把它挪进用户文件夹，或者用「打开文件」选它导入一份。`, `“${found.name}” is outside your home folder, and Pairdown cannot read it there. Move it into your home folder or use Open File to import a copy.`), "warn");
+    await create(found.text, found.name, () => t(`「${found.name}」不是 .md 文件，应用只原地编辑 Markdown 文件，已导入一份副本到文库。`, `“${found.name}” is not a Markdown file. Pairdown edits only Markdown files in place, so it imported a copy into the library.`));
   };
 
   const remove = async (id: string) => {

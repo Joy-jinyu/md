@@ -8,6 +8,9 @@ import type { AssetData } from "./image-file";
 /** 图床配置（上传接口、GitHub 仓库两种，定义在网关协议里）：features 经这里拿，不直接引 gateway/。 */
 export type { GithubHostSettings, ImageHostInput, ImageHostView };
 
+/** 文库外的文档（macOS 从访达打开的主目录下的文件）：id 是绝对路径，不进文库列表、不同步。文库内的 id 都是相对路径。 */
+export const isOutsideId = (id: string) => id.startsWith("/");
+
 /** 版本：只拿来比相等。浏览器本地是每写一次加一的数，网关和文件是内容的 SHA-256。 */
 export type Version = number | string;
 
