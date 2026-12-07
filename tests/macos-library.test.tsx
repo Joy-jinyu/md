@@ -505,7 +505,7 @@ test("a read-only file outside the library opens read-only and is never written"
   await app.waitFor("text:first doc");
   await app.dropFiles("label:正文", [`file://${outside}`]);
   await app.waitFor("id:read-only-notice");
-  await app.type("label:正文", "typed");
+  await expect(app.type("label:正文", "typed")).rejects.toThrow("not editable");
   await app.wait(1200);
   expect(disk.files.get(outside)).toBe("# Locked\n\nhands off\n");
   expect(app.shows("text:没能保存")).toBe(false);
