@@ -143,6 +143,64 @@ test("Markdown blocks pasted at the start of a paragraph go in above it", async 
   expect(await saved(app)).toBe("# H\n\n- a\n\nhello world\n");
 });
 
+const JSON_TEXT = '{\n  "name": "pairdown",\n  "nested": {\n    "ok": true\n  }\n}';
+const shows = (app: App, part: string) => app.waitUntil(() => app.texts().some((t) => t.includes(part)), { timeout: 3000 });
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+
+test("a fenced code block copied as paragraphs (a chat or a web page) is pasted as a code block, not as escaped lines", async () => {
+  const fenced = "```json\n" + JSON_TEXT + "\n```";
+  const app = await openDoc("");
+  await app.paste(BODY, { text: fenced, html: `<p>${escapeHtml(fenced).replace(/\n/g, "<br>")}</p>` });
+  await shows(app, "pairdown");
+  expect(await saved(app)).toBe(`${fenced}\n`);
+});
+
+test("code copied from a code editor is pasted as one code block keeping its indentation, in any language", async () => {
+  const code = "function f() {\n  return [\n    1,\n  ];\n}";
+  const html = `<div style="white-space: pre;">${code.split("\n").map((l) => `<div><span>${escapeHtml(l)}</span></div>`).join("")}</div>`;
+  const app = await openDoc("");
+  await app.paste(BODY, { text: code, html });
+  await shows(app, "function");
+  expect(await saved(app)).toBe("```\n" + code + "\n```\n");
+});
+
+test("multi-line JSON pasted as plain text becomes a json code block; one line of JSON stays inline", async () => {
+  const app = await openDoc("");
+  await app.paste(BODY, { text: JSON_TEXT });
+  await shows(app, "pairdown");
+  expect(await saved(app)).toBe("```json\n" + JSON_TEXT + "\n```\n");
+  const inline = await openDoc("");
+  await inline.paste(BODY, { text: '{"a": 1}' });
+  await inline.waitFor('text:{"a": 1}');
+  expect(await saved(inline)).toBe('{"a": 1}\n');
+});
+
+test("ordinary text copied with white-space: pre-wrap (a chat bubble) stays paragraphs; a web page's <pre><code> keeps its language", async () => {
+  const app = await openDoc("");
+  await app.paste(BODY, { text: "hello\nworld", html: '<div style="white-space: pre-wrap;"><span>hello</span><br><span>world</span></div>' });
+  await shows(app, "world");
+  const md = await saved(app);
+  expect(md.startsWith("```")).toBe(false);
+  expect(md).toContain("world");
+  const page = await openDoc("");
+  await page.paste(BODY, { text: JSON_TEXT, html: `<pre><code class="language-json">${escapeHtml(JSON_TEXT)}</code></pre>` });
+  await shows(page, "pairdown");
+  expect(await saved(page)).toBe("```json\n" + JSON_TEXT + "\n```\n");
+});
+
+test("a very long paste of JSON just under the sniffing limit is still handled within the JS budget", async () => {
+  const rows = Array.from({ length: 23_000 }, (_, i) => `  "key${i}": "value ${i} ${"x".repeat(14)}"`);
+  const big = `{\n${rows.join(",\n")}\n}`;
+  expect(big.length).toBeLessThan(1_000_000);
+  expect(big.length).toBeGreaterThan(900_000);
+  const app = await openDoc("");
+  const started = Date.now();
+  await app.paste(BODY, { text: big });
+  await app.waitUntil(() => app.texts().some((t) => t.includes("key22999")), { timeout: 20000 });
+  console.log(`long JSON paste: ${big.length} chars in ${Date.now() - started} ms`);
+  expect((await saved(app)).startsWith("```json\n{")).toBe(true);
+}, 60000);
+
 test("pasted lines with only inline marks keep their line breaks", async () => {
   const app = await openDoc("");
   await app.paste(BODY, { text: "line one\nuse **x** here\nline three" });
