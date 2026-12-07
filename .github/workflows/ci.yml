@@ -28,7 +28,7 @@ jobs:
           node-version: "24"
       - name: 安装 nsh
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
+          curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/nsh" component add web
       - run: make verify
@@ -50,7 +50,7 @@ jobs:
           node-version: "24"
       - name: 安装 nsh
         run: |
-          curl -fsSL "https://raw.githubusercontent.com/longbridge/nsh/$NSH_VERSION/website/public/install.sh" | sh
+          curl -fsSL https://nsh.dev/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/nsh" component add web
       - run: make build-web
