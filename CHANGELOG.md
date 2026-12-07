@@ -1,5 +1,17 @@
 # Pairdown changelog
 
+## v0.1.2
+
+macOS preview for Apple silicon.
+
+- Open a Markdown file from anywhere in your home folder and edit it in place. Files outside the library are not listed in the library or synced.
+- Open read-only files read-only instead of failing to save them.
+- Move documents between folders and preview both sides of a conflict before choosing one.
+- View code blocks and diagrams full screen, and search large JSON code blocks.
+- Read in a wider text column, and open long documents in the visual editor with faster typing.
+
+[Download v0.1.2 and its SHA-256 checksum](https://github.com/Joy-jinyu/md/releases/tag/v0.1.2)
+
 ## v0.1.1
 
 macOS preview for Apple silicon.
